@@ -58,3 +58,4 @@ android/local.properties
 *.env
 .env*
 secrets.dart
+/android/.kotlin/

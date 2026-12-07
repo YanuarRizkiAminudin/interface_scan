@@ -1,657 +1,355 @@
-
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:uuid/uuid.dart';
 
-import '../../core/constants/app_strings.dart';
-import '../../core/constants/heuristics.dart';
-import '../../core/theme/app_theme.dart';
 import '../../models/evaluation_session.dart';
 import '../../models/finding.dart';
 import '../../models/screenshot_analysis.dart';
+import '../../services/image_analysis_service.dart';
+import '../../services/ocr_service.dart';
 import '../../services/storage_service.dart';
 import '../../widgets/safe_file_image.dart';
-import '../../widgets/severity_badge.dart';
 
-/// Step 3 (optional): Add redesign screenshot and compare with the original.
 class ComparisonScreen extends StatefulWidget {
   final EvaluationSession session;
+
   const ComparisonScreen({super.key, required this.session});
 
   @override
   State<ComparisonScreen> createState() => _ComparisonScreenState();
 }
 
-class _ComparisonScreenState extends State<ComparisonScreen>
-    with SingleTickerProviderStateMixin {
+class _ComparisonScreenState extends State<ComparisonScreen> {
   final _picker = ImagePicker();
   final _storage = StorageService();
-  late final TabController _tabController;
+  int? _selectedIndex;
+  bool _busy = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickRedesign() async {
-    final picked = await _picker.pickImage(source: ImageSource.gallery);
-    if (picked == null) return;
-    setState(() => widget.session.redesignImagePath = picked.path);
-    await _storage.saveSession(widget.session);
-  }
-
-  void _shareFindings() {
-    final s = widget.session;
-    final accepted = s.acceptedFindings;
-    if (accepted.isEmpty) {
-      Share.share('No accepted findings yet for "${s.name}".');
-      return;
+  Future<void> _importRedesign(ScreenshotAnalysis original) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final ocr = OcrService();
+    try {
+      final image = await _picker.pickImage(source: ImageSource.gallery);
+      if (image == null || !mounted) return;
+      final path = await _storage.manageScreenshot(image.path);
+      final metrics = await ImageAnalysisService().analyze(path);
+      final text = await ocr.recognize(path);
+      if (!mounted) return;
+      final session = widget.session;
+      setState(() {
+        session.redesigns[original.index] =
+            ScreenshotAnalysis(
+              imagePath: path,
+              index: original.index,
+              label: 'Redesign of ${original.label}',
+            )..recordAnalysis(
+              const Uuid().v4(),
+              metrics,
+              text,
+              aiStatus: 'skipped',
+            );
+        for (final finding in session.findings) {
+          if (finding.screenshotIndex == original.index) {
+            session.findingResolutions.remove(finding.id);
+          }
+        }
+      });
+      await _storage.saveSession(session);
+    } catch (_) {
+      _message('Could not import, analyze, or save the redesign.');
+    } finally {
+      try {
+        await ocr.close();
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
     }
-    final buf = StringBuffer();
-    buf.writeln('📊 InterfaceScan — Before vs After');
-    buf.writeln('App : ${s.appName.isNotEmpty ? s.appName : s.name}');
-    buf.writeln('Accepted issues : ${accepted.length}');
-    buf.writeln();
-    for (var i = 0; i < accepted.length; i++) {
-      final f = accepted[i];
-      buf.writeln('${i + 1}. [H${f.heuristicId}] ${f.title}');
-      buf.writeln('   Fix : ${f.recommendation}');
-    }
-    Share.share(buf.toString(), subject: 'InterfaceScan: ${s.name}');
   }
 
-  // ── Build ─────────────────────────────────────────────────────────────────
+  void _message(String message) {
+    if (mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text(AppStrings.comparison),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.share_outlined),
-            tooltip: 'Share findings',
-            onPressed: _shareFindings,
+  Future<void> _assessFinding(Finding finding) async {
+    var choice = 'Requires further testing';
+    var notes = '';
+    final assessment = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text(finding.title),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButton<String>(
+                  isExpanded: true,
+                  value: choice,
+                  items: [
+                    for (final value in [
+                      'Resolved',
+                      'Partially resolved',
+                      'Unresolved',
+                      'Requires further testing',
+                    ])
+                      DropdownMenuItem(value: value, child: Text(value)),
+                  ],
+                  onChanged: (value) => update(() => choice = value ?? choice),
+                ),
+                TextField(
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(
+                    labelText: 'Evidence or testing notes',
+                  ),
+                  onChanged: (value) => update(() => notes = value.trim()),
+                ),
+              ],
+            ),
           ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: Colors.white,
-          indicatorWeight: 3,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white60,
-          labelStyle: const TextStyle(
-              fontSize: 13, fontWeight: FontWeight.w600),
-          tabs: const [
-            Tab(text: 'Side by Side'),
-            Tab(text: 'Findings'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: notes.isEmpty
+                  ? null
+                  : () => Navigator.pop(context, '$choice — $notes'),
+              child: const Text('Save assessment'),
+            ),
           ],
         ),
       ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _SideBySideTab(
-            session: widget.session,
-            onAddRedesign: _pickRedesign,
-          ),
-          _FindingsSummaryTab(session: widget.session),
-        ],
-      ),
     );
-  }
-}
-
-// ── Tab 1: Side-by-side ───────────────────────────────────────────────────────
-
-class _SideBySideTab extends StatefulWidget {
-  final EvaluationSession session;
-  final VoidCallback onAddRedesign;
-
-  const _SideBySideTab({required this.session, required this.onAddRedesign});
-
-  @override
-  State<_SideBySideTab> createState() => _SideBySideTabState();
-}
-
-class _SideBySideTabState extends State<_SideBySideTab> {
-  // Synchronised scroll controllers
-  final ScrollController _leftScroll = ScrollController();
-  final ScrollController _rightScroll = ScrollController();
-  bool _syncing = false;
-  int _selectedScreenIndex = 0; // which original screenshot to show
-
-  @override
-  void initState() {
-    super.initState();
-    _leftScroll.addListener(() {
-      if (_syncing) return;
-      _syncing = true;
-      if (_rightScroll.hasClients) {
-        _rightScroll.jumpTo(_leftScroll.offset
-            .clamp(0.0, _rightScroll.position.maxScrollExtent));
-      }
-      _syncing = false;
-    });
-    _rightScroll.addListener(() {
-      if (_syncing) return;
-      _syncing = true;
-      if (_leftScroll.hasClients) {
-        _leftScroll.jumpTo(_rightScroll.offset
-            .clamp(0.0, _leftScroll.position.maxScrollExtent));
-      }
-      _syncing = false;
-    });
-  }
-
-  @override
-  void dispose() {
-    _leftScroll.dispose();
-    _rightScroll.dispose();
-    super.dispose();
+    if (!mounted || assessment == null) return;
+    final session = widget.session;
+    setState(() => session.findingResolutions[finding.id] = assessment);
+    try {
+      await _storage.saveSession(session);
+    } catch (_) {
+      _message('Could not save the assessment.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final session = widget.session;
-    final screenshots = session.screenshots;
-    final selectedPath = screenshots.isNotEmpty
-        ? screenshots[_selectedScreenIndex.clamp(0, screenshots.length - 1)]
-            .imagePath
-        : session.originalImagePath;
-
-    return Column(
-      children: [
-        // ── Summary strip ──────────────────────────────────────────────────
-        _ComparisonSummaryStrip(session: session),
-
-        // ── Screenshot selector (only when session has multiple) ───────────
-        if (screenshots.length > 1)
-          _ScreenshotSelector(
-            screenshots: screenshots,
-            selectedIndex: _selectedScreenIndex,
-            onSelect: (i) => setState(() => _selectedScreenIndex = i),
-          ),
-
-        // ── Images ────────────────────────────────────────────────────────
-        Expanded(
-          child: Row(
-            children: [
-              // Original
-              Expanded(
-                child: Column(
-                  children: [
-                    _PaneHeader(
-                      label: AppStrings.original,
-                      color: AppTheme.primary,
-                      icon: Icons.image_outlined,
-                    ),
-                    Expanded(
-                      child: SingleChildScrollView(
-                        controller: _leftScroll,
-                        child: SafeFileImage(
-                          path: selectedPath,
-                          fit: BoxFit.fitWidth,
-                          fallback: const _BrokenImage(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const VerticalDivider(width: 1),
-
-              // Redesign
-              Expanded(
-                child: Column(
-                  children: [
-                    _PaneHeader(
-                      label: AppStrings.redesign,
-                      color: AppTheme.secondary,
-                      icon: Icons.auto_fix_high_outlined,
-                    ),
-                    Expanded(
-                      child: session.hasRedesign
-                          ? SingleChildScrollView(
-                              controller: _rightScroll,
-                              child: SafeFileImage(
-                                path: session.redesignImagePath!,
-                                fit: BoxFit.fitWidth,
-                                fallback: const _BrokenImage(),
-                              ),
-                            )
-                          : _AddRedesignPlaceholder(
-                              onTap: widget.onAddRedesign),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ScreenshotSelector extends StatelessWidget {
-  final List<ScreenshotAnalysis> screenshots;
-  final int selectedIndex;
-  final ValueChanged<int> onSelect;
-
-  const _ScreenshotSelector({
-    required this.screenshots,
-    required this.selectedIndex,
-    required this.onSelect,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: AppTheme.primary.withValues(alpha: 0.05),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Row(
-        children: [
-          Text(
-            AppStrings.selectScreenToCompare,
-            style: const TextStyle(
-                fontSize: 12, color: AppTheme.textSecondary),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: List.generate(screenshots.length, (i) {
-                  final selected = i == selectedIndex;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: GestureDetector(
-                      onTap: () => onSelect(i),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? AppTheme.primary
-                              : AppTheme.surface,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: selected
-                                ? AppTheme.primary
-                                : AppTheme.divider,
-                          ),
-                        ),
-                        child: Text(
-                          screenshots[i].label,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: selected
-                                ? Colors.white
-                                : AppTheme.textSecondary,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }),
-              ),
-            ),
+    final originals = session.screenshots;
+    final selected =
+        originals.where((image) => image.index == _selectedIndex).firstOrNull ??
+        originals.firstOrNull;
+    final redesign = session.redesigns[selected?.index];
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Before and after'),
+        actions: [
+          IconButton(
+            tooltip: 'Share evaluation report',
+            icon: const Icon(Icons.share_outlined),
+            onPressed: () =>
+                Share.share(evaluationReport(session), subject: session.name),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _PaneHeader extends StatelessWidget {
-  final String label;
-  final Color color;
-  final IconData icon;
-
-  const _PaneHeader(
-      {required this.label, required this.color, required this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      color: color.withValues(alpha: 0.08),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AddRedesignPlaceholder extends StatelessWidget {
-  final VoidCallback onTap;
-  const _AddRedesignPlaceholder({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        color: AppTheme.surface,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.add_photo_alternate_outlined,
-                size: 40,
-                color: AppTheme.secondary.withValues(alpha: 0.5)),
-            const SizedBox(height: 12),
-            const Text(
-              AppStrings.addRedesignScreenshot,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13,
-                color: AppTheme.secondary,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _BrokenImage extends StatelessWidget {
-  const _BrokenImage();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Center(
-      child: Icon(Icons.broken_image_outlined,
-          size: 48, color: AppTheme.textSecondary),
-    );
-  }
-}
-
-class _ComparisonSummaryStrip extends StatelessWidget {
-  final EvaluationSession session;
-  const _ComparisonSummaryStrip({required this.session});
-
-  @override
-  Widget build(BuildContext context) {
-    final accepted = session.acceptedFindings;
-    final highSeverity =
-        accepted.where((f) => f.severity >= 3).length;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      color: AppTheme.primary.withValues(alpha: 0.06),
-      child: Row(
-        children: [
-          _StripStat(
-            label: AppStrings.acceptedIssues,
-            value: session.acceptedCount.toString(),
-            color: AppTheme.primary,
-          ),
-          const SizedBox(width: 20),
-          _StripStat(
-            label: AppStrings.highCatastrophic,
-            value: highSeverity.toString(),
-            color: AppTheme.error,
-          ),
-          const SizedBox(width: 20),
-          _StripStat(
-            label: AppStrings.rejected,
-            value: session.rejectedCount.toString(),
-            color: AppTheme.textSecondary,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StripStat extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _StripStat(
-      {required this.label, required this.value, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(value,
-            style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: color)),
-        Text(label,
-            style: const TextStyle(
-                fontSize: 11, color: AppTheme.textSecondary)),
-      ],
-    );
-  }
-}
-
-// ── Tab 2: Findings summary list ──────────────────────────────────────────────
-
-class _FindingsSummaryTab extends StatelessWidget {
-  final EvaluationSession session;
-  const _FindingsSummaryTab({required this.session});
-
-  @override
-  Widget build(BuildContext context) {
-    if (session.findings.isEmpty) {
-      return Center(
-        child: Text(
-          AppStrings.noFindingsRecorded,
-          style: const TextStyle(color: AppTheme.textSecondary),
-        ),
-      );
-    }
-
-    final accepted = session.acceptedFindings;
-    final pending = session.findings
-        .where((f) => f.status == FindingStatus.pending)
-        .toList();
-    final rejected = session.findings
-        .where((f) => f.status == FindingStatus.rejected)
-        .toList();
-
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 40),
-      children: [
-        if (accepted.isNotEmpty) ...[
-          _GroupHeader(
-            label:
-                '${AppStrings.acceptedFindingsGroup} (${accepted.length})',
-            color: AppTheme.secondary,
-          ),
-          ...accepted.map((f) => _FindingSummaryTile(finding: f)),
-        ],
-        if (pending.isNotEmpty) ...[
-          _GroupHeader(
-            label:
-                '${AppStrings.pendingFindingsHeader} (${pending.length})',
-            color: AppTheme.warning,
-          ),
-          ...pending.map((f) => _FindingSummaryTile(finding: f)),
-        ],
-        if (rejected.isNotEmpty) ...[
-          _GroupHeader(
-            label:
-                '${AppStrings.rejectedFindingsGroup} (${rejected.length})',
-            color: AppTheme.error,
-          ),
-          ...rejected.map((f) => _FindingSummaryTile(finding: f)),
-        ],
-      ],
-    );
-  }
-}
-
-class _GroupHeader extends StatelessWidget {
-  final String label;
-  final Color color;
-  const _GroupHeader({required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: color,
-          letterSpacing: 0.3,
-        ),
-      ),
-    );
-  }
-}
-
-class _FindingSummaryTile extends StatelessWidget {
-  final Finding finding;
-  const _FindingSummaryTile({required this.finding});
-
-  @override
-  Widget build(BuildContext context) {
-    final h = heuristicById(finding.heuristicId);
-
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+      body: selected == null
+          ? const Center(
+              child: Text('Import an original screenshot to compare.'),
+            )
+          : ListView(
+              padding: const EdgeInsets.all(16),
               children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppTheme.primary.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
+                DropdownButtonFormField<int>(
+                  initialValue: selected.index,
+                  decoration: const InputDecoration(
+                    labelText: 'Original screenshot',
                   ),
-                  child: Text(
-                    'H${finding.heuristicId}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.primary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        finding.title,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: AppTheme.textPrimary,
-                        ),
+                  items: [
+                    for (final original in originals)
+                      DropdownMenuItem(
+                        value: original.index,
+                        child: Text(original.label),
                       ),
-                      Text(
-                        h.shortName,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: AppTheme.textSecondary,
-                          fontStyle: FontStyle.italic,
-                        ),
-                      ),
-                    ],
-                  ),
+                  ],
+                  onChanged: _busy
+                      ? null
+                      : (value) => setState(() => _selectedIndex = value),
                 ),
-                SeverityBadge(severity: finding.severity, small: true),
-              ],
-            ),
-
-            const SizedBox(height: 8),
-            Text(
-              finding.reason,
-              style: const TextStyle(
-                  fontSize: 13, color: AppTheme.textSecondary),
-            ),
-
-            if (finding.recommendation.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: AppTheme.secondary.withValues(alpha: 0.06),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Row(
+                const SizedBox(height: 16),
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.lightbulb_outline,
-                        size: 14, color: AppTheme.secondary),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        finding.recommendation,
-                        style: const TextStyle(
-                            fontSize: 13, color: AppTheme.textPrimary),
-                      ),
-                    ),
+                    Expanded(child: _imagePane('Original', selected)),
+                    const SizedBox(width: 12),
+                    Expanded(child: _imagePane('Redesign', redesign)),
                   ],
                 ),
-              ),
-            ],
-
-            if (finding.evaluatorNote != null &&
-                finding.evaluatorNote!.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  const Icon(Icons.person_outline,
-                      size: 13, color: AppTheme.textSecondary),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Text(
-                      finding.evaluatorNote!,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSecondary,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
+                const SizedBox(height: 12),
+                if (_busy) const LinearProgressIndicator(),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _importRedesign(selected),
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: Text(
+                    redesign == null
+                        ? 'Import matching redesign'
+                        : 'Replace redesign',
                   ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
+                ),
+                if (session.redesignImagePath != null && redesign == null)
+                  const Text(
+                    'A legacy redesign is unpaired. Re-import the matching image for this original.',
+                  ),
+                const SizedBox(height: 16),
+                for (final row in metricComparison(selected, redesign))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(row),
+                  ),
+                const Divider(),
+                Text(
+                  'Prioritized findings',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                for (final finding in session.acceptedFindings.where(
+                  (finding) =>
+                      finding.screenshotIndex == null ||
+                      finding.screenshotIndex == selected.index,
+                ))
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(finding.title),
+                    subtitle: Text(
+                      '${finding.recommendation}\n${session.findingResolutions[finding.id] ?? "Awaiting assessment"}',
+                    ),
+                    trailing:
+                        redesign != null &&
+                            finding.screenshotIndex == selected.index
+                        ? const Icon(Icons.rate_review_outlined)
+                        : null,
+                    onTap:
+                        redesign != null &&
+                            finding.screenshotIndex == selected.index
+                        ? () => _assessFinding(finding)
+                        : null,
+                  ),
+              ],
+            ),
     );
   }
+
+  Widget _imagePane(String title, ScreenshotAnalysis? screenshot) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(title),
+      const SizedBox(height: 4),
+      if (screenshot == null)
+        const Text('Awaiting image')
+      else
+        AspectRatio(
+          aspectRatio: 0.65,
+          child: SafeFileImage(
+            path: screenshot.imagePath,
+            fit: BoxFit.contain,
+            fallback: const Center(child: Text('Image unavailable')),
+          ),
+        ),
+    ],
+  );
+}
+
+Iterable<String> metricComparison(
+  ScreenshotAnalysis original,
+  ScreenshotAnalysis? redesign,
+) sync* {
+  final before = original.visualMetrics;
+  final after = redesign?.visualMetrics;
+  final comparable =
+      before != null && after != null && before.isComparableWith(after);
+  final originalValues = before?.measurements ?? const <String, double>{};
+  final redesignValues = after?.measurements ?? const <String, double>{};
+  final metricNames = {...originalValues.keys, ...redesignValues.keys};
+  if (metricNames.isEmpty) yield 'Measurements unavailable.';
+  for (final name in metricNames) {
+    final first = originalValues[name];
+    final second = redesignValues[name];
+    if (second == null) {
+      yield '$name · ${first?.toStringAsFixed(3) ?? "—"}';
+      continue;
+    }
+    final delta = first != null && comparable
+        ? (second - first).toStringAsFixed(3)
+        : 'unavailable';
+    yield '$name · ${first?.toStringAsFixed(3) ?? "—"} → ${second.toStringAsFixed(3)} · Δ $delta';
+  }
+  if (before != null && after != null && !comparable) {
+    yield 'Both images need measurements from the same engine to compute deltas.';
+  }
+}
+
+String evaluationReport(EvaluationSession session) {
+  final report = StringBuffer('# ${session.name}\n\n')
+    ..writeln('Application: ${session.appName}')
+    ..writeln('Main task: ${session.mainTask}')
+    ..writeln(
+      'Method: image metrics, ML Kit Latin OCR, and human review using Nielsen heuristics.',
+    )
+    ..writeln('\n## Screenshot evidence');
+  for (final original in session.screenshots) {
+    final redesign = session.redesigns[original.index];
+    report.writeln('\n### ${original.label}');
+    report.writeln(
+      'Original engine: ${original.visualMetrics?.engine ?? "Unknown"}',
+    );
+    report.writeln(
+      'Original OCR: ${original.ocrResult?.aiSummary ?? "Unavailable"}',
+    );
+    if (redesign != null) {
+      report.writeln('Paired image: ${redesign.label}');
+      report.writeln(
+        'Redesign engine: ${redesign.visualMetrics?.engine ?? "Unknown"}',
+      );
+      report.writeln(
+        'Redesign OCR: ${redesign.ocrResult?.aiSummary ?? "Unavailable"}',
+      );
+    }
+    for (final row in metricComparison(original, redesign)) {
+      report.writeln('- $row');
+    }
+  }
+  report.writeln('\n## Prioritized accepted findings');
+  for (final finding in session.acceptedFindings) {
+    report.writeln(
+      '\n- H${finding.heuristicId} · Severity ${finding.severity} · ${finding.title}',
+    );
+    report.writeln('  Evidence: ${finding.reason}');
+    for (final evidence in finding.evidence) {
+      report.writeln('  - ${evidence['type']}: ${evidence['description']}');
+    }
+    if (finding.possibleImpact != null) {
+      report.writeln('  Possible impact: ${finding.possibleImpact}');
+    }
+    if (finding.requiresInteractionTesting) {
+      report.writeln('  Requires interaction testing.');
+    }
+    report.writeln('  Recommendation: ${finding.recommendation}');
+    report.writeln(
+      '  Resolution: ${session.findingResolutions[finding.id] ?? "Awaiting assessment"}',
+    );
+    if (finding.evaluatorNote != null) {
+      report.writeln('  Evaluator note: ${finding.evaluatorNote}');
+    }
+  }
+  if (session.notes != null) {
+    report.writeln('\nEvaluator notes: ${session.notes}');
+  }
+  report.writeln(
+    '\nMetric deltas describe image changes. Interaction-dependent conclusions require testing.',
+  );
+  return report.toString();
 }

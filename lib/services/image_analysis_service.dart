@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 
 import '../models/visual_metrics.dart';
@@ -10,10 +11,7 @@ import 'image_analysis_io.dart' if (dart.library.html) 'image_analysis_web.dart'
 VisualMetrics _analyzeInIsolate(String imagePath) {
   final bytes = platform.readImageBytes(imagePath);
   if (bytes == null) {
-    return VisualMetrics(
-      edgeDensity: 0, lowDetailAreaRatio: 0, contrastScore: 0,
-      contourDensity: 0, meanLuminance: 128, imageWidth: 0, imageHeight: 0,
-    );
+    throw const FormatException('The screenshot is unavailable.');
   }
   final original = img.decodeImage(Uint8List.fromList(bytes));
   if (original == null) throw Exception('Could not decode image at $imagePath');
@@ -26,8 +24,19 @@ VisualMetrics _analyzeInIsolate(String imagePath) {
 class ImageAnalysisService {
   /// Analyse [imagePath] and return [VisualMetrics].
   /// Safe to await on the main thread.
-  Future<VisualMetrics> analyze(String imagePath) =>
-      compute(_analyzeInIsolate, imagePath);
+  static const _channel = MethodChannel('interfacescan/image_analysis');
+
+  Future<VisualMetrics> analyze(String imagePath) async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      final metrics = await _channel.invokeMapMethod<String, dynamic>(
+        'analyze',
+        {'path': imagePath},
+      );
+      if (metrics == null) throw StateError('OpenCV returned no metrics.');
+      return VisualMetrics.fromJson(metrics);
+    }
+    return compute(_analyzeInIsolate, imagePath);
+  }
 }
 
 // ── Internal analyser (used both in isolate and tests) ────────────────────────
@@ -53,6 +62,9 @@ class _ImageAnalyzer {
       contrastScore: contrastScore,
       contourDensity: contourDensity,
       meanLuminance: meanLum,
+      engine: 'Dart Sobel v1',
+      analyzedWidth: w,
+      analyzedHeight: h,
       imageWidth: original.width,
       imageHeight: original.height,
     );

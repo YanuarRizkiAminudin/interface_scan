@@ -73,6 +73,7 @@ class _AddFindingScreenState extends State<AddFindingScreen> {
       recommendation: _recCtrl.text.trim(),
       confidence: 1.0, // manually added = full confidence
       severity: _severity,
+      severityConfirmed: true,
       status: FindingStatus.accepted, // manual = auto-accepted
     );
 
@@ -277,7 +278,7 @@ class _AddFindingScreenState extends State<AddFindingScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: const [
-              Text('0 – Cosmetic',
+              Text('0 – No problem',
                   style: TextStyle(
                       fontSize: 11, color: AppTheme.textSecondary)),
               Text('4 – Catastrophic',

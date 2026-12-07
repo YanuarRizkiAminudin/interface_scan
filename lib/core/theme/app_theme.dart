@@ -41,11 +41,11 @@ class AppTheme {
   ];
 
   static const List<String> severityLabels = [
-    'Cosmetic (0)',
-    'Low (1)',
-    'Medium (2)',
-    'High (3)',
-    'Critical (4)',
+    'No problem (0)',
+    'Cosmetic (1)',
+    'Minor (2)',
+    'Major (3)',
+    'Catastrophe (4)',
   ];
 
   // ── Theme ──────────────────────────────────────────────────────────────────

@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
@@ -173,7 +174,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     final remaining = _maxScreenshots - _session.screenshotCount;
     final picked = await _picker.pickMultiImage(limit: remaining);
     if (picked.isEmpty) return;
-    _addFiles(picked.map((x) => x.path).toList());
+    await _addFiles(picked.map((x) => x.path).toList());
   }
 
   Future<void> _takePhoto() async {
@@ -184,40 +185,49 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       imageQuality: 95,
     );
     if (photo == null) return;
-    _addFiles([photo.path]);
+    await _addFiles([photo.path]);
   }
 
-  void _addFiles(List<String> paths) {
-    setState(() {
+  Future<void> _addFiles(List<String> paths) async {
+    if (!mounted) return;
+    try {
       for (final path in paths) {
-        final idx = _session.screenshotCount + 1;
-        _session.screenshots
-            .add(ScreenshotAnalysis(imagePath: path, index: idx));
+        if (!_canAddMore) break;
+        final managedPath = await _storage.manageScreenshot(path);
+        if (!mounted || !_canAddMore) break;
+        setState(() {
+          _session.screenshots.add(ScreenshotAnalysis(
+            imagePath: managedPath,
+            index: _session.nextScreenshotIndex,
+          ));
+          _resetAnalysisState();
+        });
       }
-      _resetAnalysisState();
-    });
-    _syncContext();
-    _storage.saveSession(_session);
+    } catch (error) {
+      if (mounted) setState(() => _errorMessage = 'Import failed: $error');
+    }
+    await _persistDraft();
   }
 
-  void _removeScreenshot(int index) {
+  Future<void> _persistDraft() async {
+    if (!mounted) return;
+    _syncContext();
+    try {
+      await _storage.saveSession(_session);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _errorMessage = 'Could not save the evaluation.');
+      }
+    }
+  }
+
+  Future<void> _removeScreenshot(int index) async {
     if (_isAnalysing) return;
     setState(() {
-      _session.screenshots.removeAt(index);
-      // Re-number remaining entries.
-      for (var i = 0; i < _session.screenshots.length; i++) {
-        final s = _session.screenshots[i];
-        final autoLabel = 'Screen ${s.index}';
-        _session.screenshots[i] = ScreenshotAnalysis(
-          imagePath: s.imagePath,
-          index: i + 1,
-          label: s.label == autoLabel ? 'Screen ${i + 1}' : s.label,
-          visualMetrics: s.visualMetrics,
-          ocrResult: s.ocrResult,
-        );
-      }
+      _session.archiveScreenshotAt(index);
       _resetAnalysisState();
     });
+    await _persistDraft();
   }
 
   Future<void> _renameScreenshot(int index) async {
@@ -250,35 +260,45 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       ),
     );
     ctrl.dispose();
-    if (result != null && result.isNotEmpty) {
-      setState(() {
-        _session.screenshots[index] = ScreenshotAnalysis(
-          imagePath: s.imagePath,
-          index: s.index,
-          label: result,
-          visualMetrics: s.visualMetrics,
-          ocrResult: s.ocrResult,
-        );
-      });
+    if (mounted && result != null && result.isNotEmpty) {
+      setState(() => s.label = result);
+      await _persistDraft();
     }
   }
 
-  /// Clears analysis results when screenshots change.
+  /// Invalidates aggregate results when screenshot membership changes.
   void _resetAnalysisState() {
     _step = _PipelineStep.idle;
     _errorMessage = null;
     _session.visualMetrics = null;
     _session.ocrResult = null;
-    _session.findings.clear();
-    for (var i = 0; i < _session.screenshots.length; i++) {
-      final s = _session.screenshots[i];
-      _session.screenshots[i] =
-          ScreenshotAnalysis(imagePath: s.imagePath, index: s.index, label: s.label);
-    }
   }
 
   Future<void> _runAnalysis() async {
     if (!_canAnalyze) return;
+    final useAi = !kIsWeb &&
+        widget.apiKey.trim().isNotEmpty &&
+        await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Send screenshots to Gemini?'),
+            content: const Text(
+              'Google Gemini will receive each screenshot, its OCR text, '
+              'image metrics, and evaluation context for this run.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Analyze locally'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Send and analyze'),
+              ),
+            ],
+          ),
+        ) == true;
+    if (!mounted || !_canAnalyze) return;
     _syncContext();
     setState(() {
       _step = _PipelineStep.imageAnalysis;
@@ -305,49 +325,56 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         try {
           metrics = await _imageService.analyze(path);
         } catch (e) {
+          if (!mounted) return;
           // Log a warning and continue with remaining screenshots
           setState(() => _errorMessage =
               'Screen ${i + 1}: could not analyse image. Skipping. ($e)');
           continue;
         }
+        if (!mounted) return;
         allMetrics.add(metrics);
 
         setState(() => _step = _PipelineStep.ocr);
-        OcrResult ocr;
-        try {
-          ocr = await _ocrService.recognize(path);
-        } catch (_) {
-          ocr = OcrResult(fullText: '', blocks: [], blockCount: 0);
+        final ocr = await _ocrService.recognize(path);
+        if (!mounted) return;
+        if (ocr.status == OcrStatus.recognized || ocr.status == OcrStatus.empty) {
+          allOcr.add(ocr);
+        } else {
+          _errorMessage = 'OCR on screen ${i + 1}: ${ocr.status.name}.';
         }
-        allOcr.add(ocr);
 
-        setState(() {
-          _session.screenshots[i] = ScreenshotAnalysis(
-            imagePath: path,
-            index: _session.screenshots[i].index,
-            label: _session.screenshots[i].label,
-            visualMetrics: metrics,
-            ocrResult: ocr,
-          );
-        });
+        final screenshot = _session.screenshots[i];
+        final runId = _uuid.v4();
+        var aiStatus = useAi ? 'pending' : 'skipped';
 
         // Run AI per-screenshot so screenshotIndex is set correctly
-        if (widget.apiKey.isNotEmpty) {
+        if (useAi) {
           try {
             final aiService = AiService(apiKey: widget.apiKey);
             final perScreenFindings = await aiService.getSuggestions(
+              imagePath: path,
+              screenshotLabel: _session.screenshots[i].label,
               metrics: metrics,
               ocrResult: ocr,
               screenshotIndex: _session.screenshots[i].index,
               appName: _session.appName,
               mainTask: _session.mainTask,
             );
-            allFindings.addAll(perScreenFindings);
-          } on AiException catch (e) {
-            setState(() => _errorMessage =
-                'AI (screen ${i + 1}): ${e.userMessage}');
+            if (!mounted) return;
+            allFindings.addAll(
+              perScreenFindings.map((finding) => finding.copyWith(analysisRunId: runId)),
+            );
+            aiStatus = 'completed';
+          } catch (error) {
+            if (!mounted) return;
+            aiStatus = 'failed';
+            final message = error is AiException
+                ? error.userMessage
+                : 'Gemini returned an unexpected response.';
+            setState(() => _errorMessage = 'AI (screen ${i + 1}): $message');
           }
         }
+        screenshot.recordAnalysis(runId, metrics, ocr, aiStatus: aiStatus);
       }
 
       if (allMetrics.isEmpty) {
@@ -360,16 +387,18 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       setState(() {
         _session.visualMetrics = aggMetrics;
         _session.ocrResult = aggOcr;
-        _session.findings = allFindings;
+        _session.mergeSuggestions(allFindings);
         _step = _PipelineStep.done;
       });
       await _storage.saveSession(_session);
     } on AiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = e.userMessage;
         _step = _PipelineStep.idle;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _errorMessage = e.toString();
         _step = _PipelineStep.idle;
