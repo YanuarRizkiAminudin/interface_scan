@@ -5,10 +5,9 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/evaluation_session.dart';
-import 'firebase_service.dart';
 import 'storage_service_io.dart' if (dart.library.html) 'storage_service_web.dart' as platform;
 
-/// Offline-first storage with cloud sync.
+/// Local evaluation storage.
 /// On web: uses SharedPreferences only (no dart:io, no secure storage).
 class StorageService {
   static const String _indexKey = 'session_index';
@@ -65,7 +64,6 @@ class StorageService {
     }
     await platform.saveSessionFile(session);
     await _addToIndex(session.id);
-    await FirebaseService.saveSession(session);
   }
 
   Future<EvaluationSession?> loadSession(String id) async {
@@ -78,7 +76,7 @@ class StorageService {
       }
       final raw = await platform.loadSessionFile(id);
       if (raw != null) return EvaluationSession.fromJsonString(raw);
-      return await FirebaseService.loadSession(id);
+      return null;
     } catch (_) {
       return null;
     }
@@ -90,17 +88,6 @@ class StorageService {
     for (final id in ids) {
       final s = await loadSession(id);
       if (s != null) local.add(s);
-    }
-    if (!kIsWeb) {
-      final cloud = await FirebaseService.loadAllSessions();
-      final localIds = local.map((s) => s.id).toSet();
-      for (final cs in cloud) {
-        if (!localIds.contains(cs.id)) {
-          await platform.saveSessionFile(cs);
-          await _addToIndex(cs.id);
-          local.add(cs);
-        }
-      }
     }
     local.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return local;
@@ -114,7 +101,6 @@ class StorageService {
       return;
     }
     await platform.deleteSessionFile(id);
-    await FirebaseService.deleteSession(id);
   }
 
   // ── Index ─────────────────────────────────────────────────────────────────

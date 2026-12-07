@@ -4,7 +4,6 @@ import 'package:intl/intl.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/evaluation_session.dart';
-import '../../services/auth_service.dart';
 import '../../services/storage_service.dart';
 import '../../widgets/safe_file_image.dart';
 import '../analysis/analysis_screen.dart';
@@ -137,26 +136,6 @@ class _HomeScreenState extends State<HomeScreen> {
   void _openSettings() => Navigator.push(
       context, MaterialPageRoute(builder: (_) => const SettingsScreen()));
 
-  Future<void> _signOut() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sign Out'),
-        content: const Text('Are you sure you want to sign out?'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              style: TextButton.styleFrom(foregroundColor: AppTheme.error),
-              child: const Text('Sign Out')),
-        ],
-      ),
-    );
-    if (confirmed == true) await AuthService.signOut();
-  }
-
   void _toggleSearch() {
     setState(() {
       _searchVisible = !_searchVisible;
@@ -239,12 +218,11 @@ class _HomeScreenState extends State<HomeScreen> {
             tooltip: AppStrings.settings,
             onPressed: _openSettings,
           ),
-          // User avatar
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: GestureDetector(
-              onTap: _signOut,
-              child: const _UserAvatar(),
+          const Padding(
+            padding: EdgeInsets.only(right: 12),
+            child: Tooltip(
+              message: 'Local mode',
+              child: Icon(Icons.phone_android_outlined),
             ),
           ),
         ],
@@ -622,37 +600,6 @@ class _StatDot extends StatelessWidget {
                 fontWeight: FontWeight.w600,
                 color: color)),
       ],
-    );
-  }
-}
-
-class _UserAvatar extends StatelessWidget {
-  const _UserAvatar();
-
-  @override
-  Widget build(BuildContext context) {
-    final user     = AuthService.currentUser;
-    final photoUrl = user?.photoURL;
-    final name     = user?.displayName ?? user?.email ?? 'User';
-    final initial  = name.isNotEmpty ? name[0].toUpperCase() : 'U';
-
-    return Tooltip(
-      message: '$name\nTap to sign out',
-      child: CircleAvatar(
-        radius: 17,
-        backgroundColor: Colors.white.withValues(alpha: 0.9),
-        backgroundImage:
-            photoUrl != null ? NetworkImage(photoUrl) : null,
-        child: photoUrl == null
-            ? Text(
-                initial,
-                style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primary),
-              )
-            : null,
-      ),
     );
   }
 }
