@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -15,7 +16,20 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _loading = false;
   String? _error;
 
-  Future<void> _signIn() async {
+  // Web-only controllers
+  final _emailCtrl = TextEditingController();
+  final _passwordCtrl = TextEditingController();
+  bool _obscurePassword = true;
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    super.dispose();
+  }
+
+  // Android: Google Sign-In
+  Future<void> _signInWithGoogle() async {
     setState(() { _loading = true; _error = null; });
     final user = await AuthService.signInWithGoogle();
     if (!mounted) return;
@@ -25,7 +39,66 @@ class _LoginScreenState extends State<LoginScreen> {
         _error = 'Sign-in cancelled or failed. Please try again.';
       });
     }
-    // On success main.dart StreamBuilder navigates to Home/Onboarding.
+    // On success, main.dart StreamBuilder navigates to Home/Onboarding.
+  }
+
+  // Web: Email + Password
+  Future<void> _signInWithEmail() async {
+    final email = _emailCtrl.text.trim();
+    final password = _passwordCtrl.text;
+    if (email.isEmpty || password.isEmpty) {
+      setState(() { _error = 'Please enter your email and password.'; });
+      return;
+    }
+    setState(() { _loading = true; _error = null; });
+    try {
+      await AuthService.signInWithEmailPassword(email, password);
+      // On success, main.dart StreamBuilder navigates to Home/Onboarding.
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        switch (e.code) {
+          case 'user-not-found':
+            _error = 'Email tidak terdaftar.';
+            break;
+          case 'wrong-password':
+          case 'invalid-credential':
+            _error = 'Password salah. Coba reset password.';
+            break;
+          case 'invalid-email':
+            _error = 'Format email tidak valid.';
+            break;
+          case 'user-disabled':
+            _error = 'Akun dinonaktifkan.';
+            break;
+          default:
+            _error = 'Error: ${e.code} — ${e.message}';
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _loading = false; _error = e.toString(); });
+    }
+  }
+
+  Future<void> _resetPassword() async {
+    final email = _emailCtrl.text.trim();
+    if (email.isEmpty) {
+      setState(() { _error = 'Isi email dulu sebelum reset password.'; });
+      return;
+    }
+    try {
+      await AuthService.sendPasswordReset(email);
+      if (!mounted) return;
+      setState(() { _error = null; });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Email reset password sudah dikirim! Cek Gmail kamu.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _error = e.toString(); });
+    }
   }
 
   @override
@@ -40,10 +113,19 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: Column(
-              children: [
+          child: SingleChildScrollView(
+            physics: const ClampingScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: MediaQuery.of(context).size.height -
+                    MediaQuery.of(context).padding.top -
+                    MediaQuery.of(context).padding.bottom,
+              ),
+              child: IntrinsicHeight(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(
+                  children: [
                 const Spacer(flex: 3),
 
                 // ── App icon ───────────────────────────────────────────
@@ -116,21 +198,176 @@ class _LoginScreenState extends State<LoginScreen> {
 
                 const Spacer(flex: 2),
 
+                // ── Email field ────────────────────────────────────────
+                TextField(
+                  controller: _emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  enabled: !_loading,
+                  decoration: InputDecoration(
+                    hintText: 'Email',
+                    prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                    filled: true,
+                    fillColor: Colors.white,
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      borderSide:
+                          const BorderSide(color: AppTheme.divider, width: 1.5),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      borderSide:
+                          const BorderSide(color: AppTheme.divider, width: 1.5),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      borderSide:
+                          const BorderSide(color: AppTheme.primary, width: 1.5),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                // ── Password field ─────────────────────────────────────
+                TextField(
+                  controller: _passwordCtrl,
+                  obscureText: _obscurePassword,
+                  enabled: !_loading,
+                  onSubmitted: (_) => _signInWithEmail(),
+                  decoration: InputDecoration(
+                    hintText: 'Password',
+                    prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscurePassword
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined,
+                        size: 20,
+                      ),
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
+                    ),
+                    filled: true,
+                    fillColor: Colors.white,
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      borderSide:
+                          const BorderSide(color: AppTheme.divider, width: 1.5),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      borderSide:
+                          const BorderSide(color: AppTheme.divider, width: 1.5),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      borderSide:
+                          const BorderSide(color: AppTheme.primary, width: 1.5),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 14),
+
+                // ── Forgot password ────────────────────────────────────
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: _loading ? null : _resetPassword,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: const Text(
+                      'Lupa password?',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppTheme.primary,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 10),
+
+                // ── Sign In with Email button ───────────────────────────
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: _loading ? null : _signInWithEmail,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shadowColor: Colors.transparent,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                      ),
+                    ),
+                    child: _loading
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2.5,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Sign In',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                  ),
+                ),
+
+                // ── Divider ────────────────────────────────────────────
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                          child: Divider(color: AppTheme.divider, thickness: 1)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          'or',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
+                      ),
+                      const Expanded(
+                          child: Divider(color: AppTheme.divider, thickness: 1)),
+                    ],
+                  ),
+                ),
+
                 // ── Sign in with Google ────────────────────────────────
                 SizedBox(
                   width: double.infinity,
                   height: 52,
                   child: ElevatedButton(
-                    onPressed: _loading ? null : _signIn,
+                    onPressed: _loading ? null : _signInWithGoogle,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,
                       foregroundColor: AppTheme.textPrimary,
                       elevation: 0,
                       shadowColor: Colors.transparent,
-                      side: const BorderSide(color: AppTheme.divider, width: 1.5),
+                      side:
+                          const BorderSide(color: AppTheme.divider, width: 1.5),
                       shape: RoundedRectangleBorder(
-                        borderRadius:
-                            BorderRadius.circular(AppTheme.radiusSm),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusSm),
                       ),
                     ),
                     child: _loading
@@ -203,11 +440,14 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
 
                 const Spacer(flex: 1),
-              ],
-            ),
-          ),
-        ),
-      ),
+                  ],
+                ),   // Column
+              ),     // Padding
+            ),       // IntrinsicHeight
+          ),         // ConstrainedBox
+        ),           // SingleChildScrollView
+        ),           // SafeArea
+      ),             // Container
     );
   }
 }

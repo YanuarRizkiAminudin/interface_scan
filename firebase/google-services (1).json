@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "892218538962",
+    "project_id": "interfacescan",
+    "storage_bucket": "interfacescan.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:892218538962:android:5ba3275eb0d57acad8660b",
+        "android_client_info": {
+          "package_name": "com.yanuar.interface_scan"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBscNj2IrvYS18qRMogalhfFQcQQouXuew"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

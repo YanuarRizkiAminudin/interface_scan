@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:google_generative_ai/google_generative_ai.dart' as genai;
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
@@ -73,22 +74,66 @@ class AiService {
       throw const AiException(kind: AiErrorKind.noKey, message: 'apiKey is empty');
     }
 
+    final prompt = _buildPrompt(
+      metrics: metrics,
+      ocrResult: ocrResult,
+      screenshotIndex: screenshotIndex,
+      appName: appName,
+      mainTask: mainTask,
+    );
+
+    // Web: use google_generative_ai SDK (CORS-safe)
+    // Android/native: use http directly (faster, no extra overhead)
+    if (kIsWeb) {
+      return _getSuggestionsWeb(prompt, screenshotIndex: screenshotIndex);
+    } else {
+      return _getSuggestionsNative(prompt, screenshotIndex: screenshotIndex);
+    }
+  }
+
+  // ── Web: google_generative_ai SDK ──────────────────────────────────────────
+
+  Future<List<Finding>> _getSuggestionsWeb(String prompt, {int? screenshotIndex}) async {
+    try {
+      final model = genai.GenerativeModel(
+        model: kGeminiModel,
+        apiKey: apiKey,
+        generationConfig: genai.GenerationConfig(
+          temperature: 0.2,
+          maxOutputTokens: 4096,
+          responseMimeType: 'application/json',
+        ),
+      );
+      final response = await model
+          .generateContent([genai.Content.text(prompt)])
+          .timeout(const Duration(seconds: 45));
+
+      final text = response.text ?? '';
+      if (text.isEmpty) return [];
+      return _parseJsonText(text, screenshotIndex: screenshotIndex);
+    } on genai.GenerativeAIException catch (e) {
+      final msg = e.toString().toLowerCase();
+      if (msg.contains('api key') || msg.contains('key not valid') || msg.contains('403') || msg.contains('401')) {
+        throw AiException(kind: AiErrorKind.invalidKey, message: e.toString());
+      }
+      if (msg.contains('429') || msg.contains('quota') || msg.contains('rate')) {
+        throw AiException(kind: AiErrorKind.rateLimited, message: e.toString());
+      }
+      throw AiException(kind: AiErrorKind.networkError, message: e.toString());
+    } on Exception catch (e) {
+      throw AiException(kind: AiErrorKind.networkError, message: 'Web request failed: $e');
+    }
+  }
+
+  // ── Native: http ───────────────────────────────────────────────────────────
+
+  Future<List<Finding>> _getSuggestionsNative(String prompt, {int? screenshotIndex}) async {
     final uri = Uri.parse('$kGeminiBaseUrl$kGeminiModel:generateContent?key=$apiKey');
 
     final body = jsonEncode({
       'contents': [
         {
-          'parts': [
-            {
-              'text': _buildPrompt(
-                metrics: metrics,
-                ocrResult: ocrResult,
-                screenshotIndex: screenshotIndex,
-                appName: appName,
-                mainTask: mainTask,
-              ),
-            },
-          ],
+          'parts': [{'text': prompt}],
         },
       ],
       'generationConfig': {
@@ -103,15 +148,30 @@ class AiService {
       response = await http
           .post(uri, headers: {'Content-Type': 'application/json'}, body: body)
           .timeout(const Duration(seconds: 45));
-    } on SocketException catch (e) {
-      throw AiException(kind: AiErrorKind.networkError, message: e.message);
-    } on TimeoutException {
-      throw const AiException(
-          kind: AiErrorKind.networkError, message: 'Request timed out after 45 s');
+    } on Exception catch (e) {
+      final msg = e.toString();
+      if (msg.contains('SocketException') || msg.contains('network') || msg.contains('connection')) {
+        throw AiException(kind: AiErrorKind.networkError, message: msg);
+      }
+      throw AiException(kind: AiErrorKind.networkError, message: 'Request failed: $msg');
     }
 
     _checkStatus(response);
-    return _parseResponse(response.body, screenshotIndex: screenshotIndex);
+
+    Map<String, dynamic> decoded;
+    try {
+      decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (_) {
+      throw const AiException(kind: AiErrorKind.parseError, message: 'Top-level JSON decode failed');
+    }
+
+    final candidates = decoded['candidates'] as List<dynamic>? ?? [];
+    if (candidates.isEmpty) return [];
+    final parts = ((candidates[0] as Map<String, dynamic>)['content']
+            as Map<String, dynamic>?)?['parts'] as List<dynamic>? ?? [];
+    if (parts.isEmpty) return [];
+    final rawText = (parts[0] as Map<String, dynamic>)['text'] as String? ?? '';
+    return _parseJsonText(rawText, screenshotIndex: screenshotIndex);
   }
 
   // ── HTTP status check ──────────────────────────────────────────────────────
@@ -243,24 +303,7 @@ H10 Help & Documentation — help text, tooltips, documentation when needed
 
   // ── Response parser ────────────────────────────────────────────────────────
 
-  List<Finding> _parseResponse(String body, {int? screenshotIndex}) {
-    Map<String, dynamic> decoded;
-    try {
-      decoded = jsonDecode(body) as Map<String, dynamic>;
-    } catch (_) {
-      throw const AiException(
-          kind: AiErrorKind.parseError, message: 'Top-level JSON decode failed');
-    }
-
-    final candidates = decoded['candidates'] as List<dynamic>? ?? [];
-    if (candidates.isEmpty) return [];
-
-    final parts = ((candidates[0] as Map<String, dynamic>)['content']
-            as Map<String, dynamic>?)?['parts'] as List<dynamic>? ?? [];
-    if (parts.isEmpty) return [];
-
-    final rawText = (parts[0] as Map<String, dynamic>)['text'] as String? ?? '';
-
+  List<Finding> _parseJsonText(String rawText, {int? screenshotIndex}) {
     List<dynamic> items;
     try {
       final cleaned = rawText
@@ -270,16 +313,14 @@ H10 Help & Documentation — help text, tooltips, documentation when needed
       items = jsonDecode(cleaned) as List<dynamic>;
     } catch (_) {
       throw const AiException(
-          kind: AiErrorKind.parseError, message: 'Inner JSON array decode failed');
+          kind: AiErrorKind.parseError, message: 'JSON array decode failed');
     }
 
     final findings = <Finding>[];
     for (final item in items) {
       try {
         final map = item as Map<String, dynamic>;
-        // Use AI-provided severity; fallback to 2 if invalid
         final aiSeverity = ((map['severity'] as num?)?.toInt() ?? 2).clamp(0, 4);
-
         findings.add(Finding(
           id: _uuid.v4(),
           heuristicId: (map['heuristicId'] as num).toInt().clamp(1, 10),
@@ -289,7 +330,7 @@ H10 Help & Documentation — help text, tooltips, documentation when needed
           recommendation: map['recommendation'] as String? ?? '',
           confidence: ((map['confidence'] as num?)?.toDouble() ?? 0.5).clamp(0.0, 1.0),
           screenshotIndex: screenshotIndex,
-          severity: aiSeverity,          // ← from AI, not hardcoded default 2
+          severity: aiSeverity,
           status: FindingStatus.pending,
         ));
       } catch (_) {

@@ -1,19 +1,22 @@
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:image/image.dart' as img;
 
 import '../models/visual_metrics.dart';
+import 'image_analysis_io.dart' if (dart.library.html) 'image_analysis_web.dart' as platform;
 
-// ── Isolate entry point (must be top-level) ───────────────────────────────────
-// compute() requires a top-level or static function.
+// ── Isolate entry point ───────────────────────────────────────────────────────
 VisualMetrics _analyzeInIsolate(String imagePath) {
-  final bytes = File(imagePath).readAsBytesSync();
-  final original = img.decodeImage(bytes);
-  if (original == null) {
-    throw Exception('Could not decode image at $imagePath');
+  final bytes = platform.readImageBytes(imagePath);
+  if (bytes == null) {
+    return VisualMetrics(
+      edgeDensity: 0, lowDetailAreaRatio: 0, contrastScore: 0,
+      contourDensity: 0, meanLuminance: 128, imageWidth: 0, imageHeight: 0,
+    );
   }
+  final original = img.decodeImage(Uint8List.fromList(bytes));
+  if (original == null) throw Exception('Could not decode image at $imagePath');
   return _ImageAnalyzer.run(original);
 }
 

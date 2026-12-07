@@ -23,9 +23,19 @@ class FirebaseService {
   // ── Write ─────────────────────────────────────────────────────────────────
 
   static Future<void> saveSession(EvaluationSession session) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
     try {
-      await _col()?.doc(session.id).set(session.toJson());
-    } catch (_) {}
+      await _db
+          .collection('users')
+          .doc(uid)
+          .collection('evaluations')
+          .doc(session.id)
+          .set(session.toJson());
+    } catch (e) {
+      // ignore: avoid_print
+      print('[FirebaseService] saveSession error: $e');
+    }
   }
 
   static Future<void> deleteSession(String id) async {

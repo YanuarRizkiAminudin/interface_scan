@@ -1508,11 +1508,14 @@ class _OcrPanel extends StatelessWidget {
                   const Icon(Icons.text_fields_rounded,
                       size: 18, color: AppTheme.primary),
                   const SizedBox(width: 8),
-                  Text(
-                    '${result.blockCount} text block'
-                    '${result.blockCount == 1 ? '' : 's'} detected across all screens',
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w600),
+                  Expanded(
+                    child: Text(
+                      '${result.blockCount} text block'
+                      '${result.blockCount == 1 ? '' : 's'} detected across all screens',
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w600),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),

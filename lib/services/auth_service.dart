@@ -31,6 +31,22 @@ class AuthService {
     }
   }
 
+  /// Signs in with email and password.
+  /// Returns the [User] on success, throws [FirebaseAuthException] on failure.
+  static Future<User?> signInWithEmailPassword(
+      String email, String password) async {
+    final result = await _auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    return result.user;
+  }
+
+  /// Send password reset email.
+  static Future<void> sendPasswordReset(String email) async {
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
+
   /// Signs out from both Firebase and Google.
   static Future<void> signOut() async {
     await _googleSignIn.signOut();

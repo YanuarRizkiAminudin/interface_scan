@@ -33,5 +33,6 @@ class DefaultFirebaseOptions {
     messagingSenderId: '892218538962',
     projectId: 'interfacescan',
     storageBucket: 'interfacescan.firebasestorage.app',
+    authDomain: 'interfacescan.firebaseapp.com',
   );
 }

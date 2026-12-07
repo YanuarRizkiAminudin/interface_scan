@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>InterfaceScan — UI/UX Design Evaluation</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4ff; color: #1a1a2e; }
+
+/* ── Cover ── */
+.cover {
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 60%, #3b82f6 100%);
+  color: white; padding: 60px 40px; text-align: center; min-height: 220px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.cover .logo { font-size: 48px; margin-bottom: 12px; }
+.cover h1 { font-size: 36px; font-weight: 900; letter-spacing: -1px; }
+.cover .sub { font-size: 16px; opacity: 0.85; margin-top: 8px; }
+.cover .meta { margin-top: 20px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+.cover .chip { background: rgba(255,255,255,0.18); border-radius: 20px; padding: 6px 16px; font-size: 13px; }
+
+/* ── Layout ── */
+.wrap { max-width: 1100px; margin: 0 auto; padding: 40px 20px; }
+.section-title {
+  font-size: 22px; font-weight: 800; color: #1e3a8a;
+  margin: 48px 0 20px; padding-bottom: 10px;
+  border-bottom: 3px solid #2563eb; display: flex; align-items: center; gap: 10px;
+}
+
+/* ── Screen grid ── */
+.screen-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+
+/* ── Phone mockup ── */
+.phone-wrap { display: flex; flex-direction: column; gap: 12px; }
+.phone-label { font-size: 13px; font-weight: 700; color: #374151; padding: 6px 10px;
+  background: white; border-radius: 8px; display: inline-block; }
+.phone-label.bad { color: #dc2626; background: #fef2f2; }
+.phone-label.good { color: #16a34a; background: #f0fdf4; }
+
+.phone {
+  width: 100%; max-width: 320px; margin: 0 auto;
+  background: #1f2937; border-radius: 36px; padding: 12px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+}
+.phone-screen {
+  background: white; border-radius: 26px; overflow: hidden;
+  min-height: 560px; position: relative;
+}
+.phone-notch {
+  background: #1f2937; height: 24px; display: flex; align-items: center;
+  justify-content: center; border-radius: 0 0 14px 14px; margin: 0 60px 0;
+}
+.phone-notch-pill { background: #374151; height: 10px; width: 60px; border-radius: 10px; }
+
+/* ── Status bar ── */
+.status-bar {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 16px; font-size: 10px; font-weight: 600; background: white; color: #374151;
+}
+
+/* ── App bar ── */
+.app-bar {
+  background: #2563eb; color: white; padding: 14px 16px;
+  display: flex; align-items: center; gap: 10px;
+}
+.app-bar h2 { font-size: 16px; font-weight: 700; flex: 1; }
+.app-bar .icon { font-size: 20px; }
+
+/* ── Screen content ── */
+.screen-body { padding: 16px; }
+
+/* ── Cards ── */
+.card {
+  background: white; border-radius: 14px; padding: 14px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.07); margin-bottom: 12px;
+}
+.card.bad { border: 2px solid #fecaca; }
+.card.good { border: 2px solid #bbf7d0; }
+
+/* ── Buttons ── */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border-radius: 10px; font-size: 13px; font-weight: 600; padding: 10px 18px;
+  cursor: default; }
+.btn-primary { background: #2563eb; color: white; }
+.btn-outline { background: white; color: #2563eb; border: 2px solid #2563eb; }
+.btn-danger { background: #dc2626; color: white; }
+.btn-gray { background: #9ca3af; color: white; }
+.btn-block { display: flex; width: 100%; justify-content: center; }
+
+/* ── Form ── */
+.field { margin-bottom: 12px; }
+.field label { font-size: 11px; font-weight: 700; color: #374151; display: block; margin-bottom: 4px; }
+.field input {
+  width: 100%; border: 1.5px solid #d1d5db; border-radius: 8px;
+  padding: 9px 12px; font-size: 12px; outline: none; display: block;
+}
+.field input.err { border-color: #dc2626; }
+.field .hint { font-size: 10px; color: #6b7280; margin-top: 3px; }
+.field .error { font-size: 10px; color: #dc2626; margin-top: 3px; display: flex; align-items: center; gap: 3px; }
+
+/* ── Badge ── */
+.badge { display: inline-block; border-radius: 20px; padding: 2px 8px; font-size: 10px; font-weight: 700; }
+.badge-red { background: #fee2e2; color: #dc2626; }
+.badge-yellow { background: #fef3c7; color: #d97706; }
+.badge-green { background: #dcfce7; color: #16a34a; }
+.badge-blue { background: #dbeafe; color: #2563eb; }
+
+/* ── Nav bar ── */
+.nav-bar {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  background: white; border-top: 1px solid #f0f0f0;
+  display: flex; justify-content: space-around; padding: 8px 0 12px;
+}
+.nav-item { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.nav-item .ni { font-size: 18px; }
+.nav-item .nl { font-size: 9px; color: #6b7280; font-weight: 500; }
+.nav-item.active .nl { color: #2563eb; font-weight: 700; }
+
+/* ── List item ── */
+.list-item {
+  display: flex; align-items: center; gap: 10px; padding: 10px 0;
+  border-bottom: 1px solid #f9fafb;
+}
+.li-icon { width: 36px; height: 36px; border-radius: 10px; background: #eff6ff;
+  display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; }
+.li-title { font-size: 13px; font-weight: 600; color: #1a1a2e; }
+.li-sub { font-size: 11px; color: #6b7280; margin-top: 1px; }
+.li-arrow { margin-left: auto; color: #d1d5db; font-size: 14px; }
+
+/* ── Progress ── */
+.progress-bar { background: #e5e7eb; border-radius: 10px; height: 6px; margin: 8px 0; overflow: hidden; }
+.progress-fill { background: #2563eb; height: 100%; border-radius: 10px; }
+
+/* ── Annotation ── */
+.annotation-box {
+  background: white; border-radius: 12px; padding: 16px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.07); margin-top: 12px;
+}
+.ann-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
+.ann-num {
+  width: 24px; height: 24px; border-radius: 6px; background: #2563eb; color: white;
+  font-size: 11px; font-weight: 800; display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0; margin-top: 1px;
+}
+.ann-num.bad { background: #dc2626; }
+.ann-num.good { background: #16a34a; }
+.ann-text { font-size: 12px; color: #374151; line-height: 1.5; }
+.ann-text b { color: #1a1a2e; }
+
+/* ── Compare section ── */
+.compare-wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; }
+@media(max-width:650px){ .compare-wrap { grid-template-columns: 1fr; } }
+
+.compare-header {
+  text-align: center; padding: 10px; border-radius: 10px; font-size: 14px;
+  font-weight: 700; margin-bottom: 16px;
+}
+.compare-header.bad { background: #fef2f2; color: #dc2626; }
+.compare-header.good { background: #f0fdf4; color: #16a34a; }
+
+/* ── Step indicator ── */
+.step-row { display: flex; align-items: center; margin-bottom: 16px; }
+.step-dot {
+  width: 28px; height: 28px; border-radius: 50%; background: #2563eb; color: white;
+  font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.step-dot.done { background: #16a34a; }
+.step-line { flex: 1; height: 2px; background: #dbeafe; margin: 0 6px; }
+.step-text { font-size: 12px; color: #374151; font-weight: 600; margin-left: 8px; }
+
+/* ── Toast ── */
+.toast {
+  position: absolute; bottom: 70px; left: 12px; right: 12px;
+  background: #1f2937; color: white; border-radius: 10px;
+  padding: 10px 14px; font-size: 12px; display: flex; align-items: center; gap: 8px;
+}
+.toast.success { background: #15803d; }
+.toast.error { background: #dc2626; }
+
+/* ── Loading indicator ── */
+.loading-banner {
+  background: #eff6ff; border-left: 3px solid #2563eb; border-radius: 0 8px 8px 0;
+  padding: 10px 12px; display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+}
+.spinner {
+  width: 16px; height: 16px; border: 2px solid #bfdbfe; border-top-color: #2563eb;
+  border-radius: 50%; animation: spin 0.8s linear infinite; flex-shrink: 0;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── Summary table ── */
+.summary-table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
+.summary-table th { background: #1e3a8a; color: white; padding: 10px 14px; text-align: left; font-size: 12px; }
+.summary-table td { padding: 10px 14px; border-bottom: 1px solid #f0f0f0; }
+.summary-table tr:nth-child(even) td { background: #f8faff; }
+
+/* ── Empty state ── */
+.empty-state { text-align: center; padding: 32px 16px; }
+.empty-state .ei { font-size: 40px; margin-bottom: 10px; }
+.empty-state p { font-size: 13px; color: #6b7280; }
+</style>
+</head>
+<body>
+
+<!-- COVER -->
+<div class="cover">
+  <div class="logo">🔍</div>
+  <h1>InterfaceScan</h1>
+  <div class="sub">UI/UX Design Evaluation — Before & After</div>
+  <div class="meta">
+    <div class="chip">👤 Yanuar Rizki Aminudin</div>
+    <div class="chip">🏫 National Formosa University</div>
+    <div class="chip">🎨 Multimedia Design</div>
+    <div class="chip">📋 Nielsen's 10 Heuristics</div>
+  </div>
+</div>
+
+<div class="wrap">
+
+  <!-- ══════════════════════════════════════════════════════
+       SCREEN 1 — LOGIN
+  ═══════════════════════════════════════════════════════ -->
+  <div class="section-title">📱 Screen 1 — Login Screen</div>
+  <div class="compare-wrap">
+
+    <!-- BAD -->
+    <div>
+      <div class="compare-header bad">❌ Before (Problems Found)</div>
+      <div class="phone">
+        <div class="phone-screen">
+          <div style="background:#f3f4f6; padding:60px 20px 20px; display:flex; flex-direction:column; align-items:center; min-height:560px;">
+            <div style="font-size:11px; color:#9ca3af; margin-bottom:30px;">APP_INTERFACE_TOOL v1.0.0</div>
+            <div style="font-size:28px; font-weight:900; color:#1a1a2e; margin-bottom:4px;">Login</div>
+            <div style="margin-top:24px; width:100%;">
+              <input style="width:100%; border:1px solid #d1d5db; padding:8px; font-size:12px; border-radius:4px; margin-bottom:8px; display:block;" placeholder="Enter your email here" value="yanuariyan24gmail.com">
+              <input style="width:100%; border:1px solid #d1d5db; padding:8px; font-size:12px; border-radius:4px; margin-bottom:16px; display:block;" placeholder="pwd" type="password" value="123">
+              <div class="btn btn-gray btn-block" style="border-radius:4px; width:100%;">SUBMIT_FORM</div>
+              <div style="margin-top:8px; font-size:9px; color:#9ca3af; text-align:center;">Click above button to proceed with authentication</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="annotation-box">
+        <div class="ann-row">
+          <div class="ann-num bad">H2</div>
+          <div class="ann-text"><b>Jargon label:</b> "SUBMIT_FORM", "APP_INTERFACE_TOOL" — bukan bahasa pengguna</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num bad">H5</div>
+          <div class="ann-text"><b>No validation:</b> Email salah format (tanpa @) tidak ada peringatan inline</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num bad">H4</div>
+          <div class="ann-text"><b>Inconsistent style:</b> Tombol abu-abu flat tidak mencerminkan primary action</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num bad">H10</div>
+          <div class="ann-text"><b>No guidance:</b> Placeholder "pwd" tidak memberi petunjuk format password</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GOOD -->
+    <div>
+      <div class="compare-header good">✅ After (Redesign)</div>
+      <div class="phone">
+        <div class="phone-screen">
+          <div style="background:linear-gradient(180deg,#f8f9ff,#f1f3f4); padding:40px 20px 20px; display:flex; flex-direction:column; align-items:center; min-height:560px;">
+            <div style="width:64px;height:64px;background:#2563eb;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:28px;margin-bottom:12px;box-shadow:0 8px 20px rgba(37,99,235,0.3);">🔍</div>
+            <div style="font-size:22px;font-weight:800;color:#1a1a2e;">InterfaceScan</div>
+            <div style="font-size:11px;color:#6b7280;margin-bottom:24px;">AI-Assisted UI Evaluation</div>
+            <div style="width:100%;">
+              <div class="field">
+                <label>Email</label>
+                <input class="err" value="yanuariyan24gmail.com" style="border:1.5px solid #dc2626;">
+                <div class="error">⚠️ Format email tidak valid — gunakan name@gmail.com</div>
+              </div>
+              <div class="field">
+                <label>Password</label>
+                <input type="password" value="••••••••" style="border:1.5px solid #d1d5db;">
+                <div class="hint">Minimal 8 karakter</div>
+              </div>
+              <div class="btn btn-primary btn-block" style="margin-bottom:12px;">Sign In</div>
+              <div style="text-align:center;font-size:11px;color:#6b7280;margin-bottom:10px;">— atau —</div>
+              <div class="btn btn-outline btn-block">🔑 Sign in with Google</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="annotation-box">
+        <div class="ann-row">
+          <div class="ann-num good">H2</div>
+          <div class="ann-text"><b>Human language:</b> "Sign In", "InterfaceScan" — familiar dan jelas</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num good">H5</div>
+          <div class="ann-text"><b>Inline validation:</b> Error email muncul real-time sebelum submit</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num good">H4</div>
+          <div class="ann-text"><b>Consistent buttons:</b> Primary biru solid, secondary outlined — konsisten di seluruh app</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num good">H10</div>
+          <div class="ann-text"><b>Helpful hints:</b> Format petunjuk dan minimum karakter password ditampilkan</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       SCREEN 2 — HOME / SESSION LIST
+  ═══════════════════════════════════════════════════════ -->
+  <div class="section-title">📱 Screen 2 — Home / Session List</div>
+  <div class="compare-wrap">
+
+    <!-- BAD -->
+    <div>
+      <div class="compare-header bad">❌ Before (Problems Found)</div>
+      <div class="phone">
+        <div class="phone-screen" style="min-height:560px; position:relative;">
+          <div class="app-bar" style="background:#374151;">
+            <span class="icon">☰</span>
+            <h2 style="font-size:13px;">Interface Scan Application Tool</h2>
+          </div>
+          <div style="padding:12px;">
+            <!-- Clutter -->
+            <div style="font-size:9px;color:#9ca3af;margin-bottom:8px;">UserID: IYq2H1Va | Last sync: 2026-11-25T14:32:11Z | Build: 1.0.2+4</div>
+            <div class="card bad" style="margin-bottom:8px;">
+              <div style="font-size:11px;font-weight:700;margin-bottom:6px;">sess_a4b2c (Tokopedia)</div>
+              <div style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px;">
+                <span class="badge badge-red">H1</span><span class="badge badge-yellow">H2</span>
+                <span class="badge badge-red">H3</span><span class="badge badge-green">H4</span>
+                <span class="badge badge-blue">H5</span><span class="badge badge-yellow">H6</span>
+              </div>
+              <div style="font-size:9px;color:#9ca3af;">Created: 2026-11-10 | Modified: 2026-11-15 | v1 | active | uid:7x9k</div>
+            </div>
+            <div class="card bad">
+              <div style="font-size:11px;font-weight:700;margin-bottom:6px;">sess_b8f3a (Shopee Checkout)</div>
+              <div style="display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px;">
+                <span class="badge badge-red">H1</span><span class="badge badge-red">H3</span>
+                <span class="badge badge-yellow">H7</span><span class="badge badge-blue">H8</span>
+              </div>
+              <div style="font-size:9px;color:#9ca3af;">Created: 2026-11-20 | Modified: 2026-11-22 | v2 | active</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="annotation-box">
+        <div class="ann-row">
+          <div class="ann-num bad">H8</div>
+          <div class="ann-text"><b>Cluttered UI:</b> UserID, timestamp teknis, session ID tersembunyi mengisi layar — visual noise tinggi</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num bad">H6</div>
+          <div class="ann-text"><b>Chip overload:</b> 6 chip heuristic per card — user harus recall arti tiap badge</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num bad">H2</div>
+          <div class="ann-text"><b>Jargon ID:</b> "sess_a4b2c" tidak bermakna bagi pengguna</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GOOD -->
+    <div>
+      <div class="compare-header good">✅ After (Redesign)</div>
+      <div class="phone">
+        <div class="phone-screen" style="min-height:560px; position:relative; background:#f8f9ff;">
+          <div class="app-bar">
+            <span class="icon">🔍</span>
+            <h2>InterfaceScan</h2>
+            <span class="icon">⚙️</span>
+          </div>
+          <div style="padding:14px; padding-bottom:70px;">
+            <div style="font-size:13px;font-weight:700;color:#374151;margin-bottom:12px;">Recent Sessions</div>
+            <!-- Session card good -->
+            <div class="card" style="margin-bottom:10px;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div style="width:48px;height:62px;background:#e5e7eb;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🛒</div>
+                <div style="flex:1;">
+                  <div style="font-size:13px;font-weight:700;color:#1a1a2e;">Tokopedia Checkout</div>
+                  <div style="font-size:11px;color:#6b7280;margin-top:2px;">Nov 10, 2026 · 3 screenshots</div>
+                  <div style="display:flex;gap:6px;margin-top:6px;align-items:center;">
+                    <span class="badge badge-red">5 findings</span>
+                    <span style="font-size:10px;color:#6b7280;">2 high severity</span>
+                  </div>
+                </div>
+                <span style="color:#d1d5db;font-size:16px;">›</span>
+              </div>
+            </div>
+            <div class="card">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div style="width:48px;height:62px;background:#e5e7eb;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;">🛍️</div>
+                <div style="flex:1;">
+                  <div style="font-size:13px;font-weight:700;color:#1a1a2e;">Shopee Checkout</div>
+                  <div style="font-size:11px;color:#6b7280;margin-top:2px;">Nov 20, 2026 · 4 screenshots</div>
+                  <div style="display:flex;gap:6px;margin-top:6px;align-items:center;">
+                    <span class="badge badge-yellow">3 findings</span>
+                    <span style="font-size:10px;color:#6b7280;">1 high severity</span>
+                  </div>
+                </div>
+                <span style="color:#d1d5db;font-size:16px;">›</span>
+              </div>
+            </div>
+          </div>
+          <!-- FAB -->
+          <div style="position:absolute;bottom:76px;right:16px;width:48px;height:48px;background:#2563eb;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:24px;color:white;box-shadow:0 4px 16px rgba(37,99,235,0.4);">+</div>
+          <!-- Nav -->
+          <div class="nav-bar">
+            <div class="nav-item active"><div class="ni">🏠</div><div class="nl" style="color:#2563eb;">Home</div></div>
+            <div class="nav-item"><div class="ni">🔍</div><div class="nl">Scan</div></div>
+            <div class="nav-item"><div class="ni">📊</div><div class="nl">Results</div></div>
+            <div class="nav-item"><div class="ni">⚙️</div><div class="nl">Settings</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="annotation-box">
+        <div class="ann-row">
+          <div class="ann-num good">H8</div>
+          <div class="ann-text"><b>Minimalist:</b> Hanya nama, tanggal, jumlah screenshot, jumlah findings — tidak ada metadata teknis</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num good">H6</div>
+          <div class="ann-text"><b>Recognition:</b> Badge "5 findings" langsung terbaca tanpa perlu recall kode heuristic</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num good">H7</div>
+          <div class="ann-text"><b>FAB shortcut:</b> Tombol + untuk session baru — expert user 1 tap langsung mulai</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num good">H6</div>
+          <div class="ann-text"><b>Labeled nav:</b> Semua tab navigation punya ikon + label teks</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       SCREEN 3 — ANALYSIS (AI Processing)
+  ═══════════════════════════════════════════════════════ -->
+  <div class="section-title">📱 Screen 3 — Analysis Screen</div>
+  <div class="compare-wrap">
+
+    <!-- BAD -->
+    <div>
+      <div class="compare-header bad">❌ Before (Problems Found)</div>
+      <div class="phone">
+        <div class="phone-screen" style="min-height:560px; position:relative;">
+          <div class="app-bar" style="background:#374151;">
+            <h2 style="font-size:13px;">Analysis</h2>
+          </div>
+          <div style="padding:14px;">
+            <div style="text-align:center; padding:40px 0; color:#9ca3af;">
+              <div style="font-size:32px; margin-bottom:8px;">⏳</div>
+              <div style="font-size:13px;">Please wait...</div>
+            </div>
+            <div style="margin-top:12px;">
+              <div style="font-size:11px; color:#6b7280; margin-bottom:6px;">OCR Result:</div>
+              <div style="font-size:9px; font-family:monospace; background:#f9fafb; padding:8px; border-radius:6px; color:#374151; word-break:break-all;">TextBlock{text=Login, boundingBox=Rect(10, 20 - 80, 40)}TextBlock{text=Email, boundingBox=Rect(10, 60 - 200, 80)}...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="annotation-box">
+        <div class="ann-row">
+          <div class="ann-num bad">H1</div>
+          <div class="ann-text"><b>No status feedback:</b> "Please wait..." tanpa progress atau estimasi waktu</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num bad">H2</div>
+          <div class="ann-text"><b>Raw technical output:</b> OCR ditampilkan sebagai raw object — bukan untuk pengguna</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num bad">H3</div>
+          <div class="ann-text"><b>No cancel:</b> Tidak ada tombol untuk membatalkan proses yang berjalan</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GOOD -->
+    <div>
+      <div class="compare-header good">✅ After (Redesign)</div>
+      <div class="phone">
+        <div class="phone-screen" style="min-height:560px; position:relative; background:#f8f9ff;">
+          <div class="app-bar">
+            <span>‹</span>
+            <h2>Analyzing Screenshots</h2>
+          </div>
+          <div style="padding:14px; padding-bottom:70px;">
+            <!-- Step indicator -->
+            <div style="display:flex; align-items:center; margin-bottom:20px; padding:0 4px;">
+              <div style="width:28px;height:28px;border-radius:50%;background:#16a34a;color:white;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;">✓</div>
+              <div style="flex:1;height:2px;background:#bbf7d0;"></div>
+              <div style="width:28px;height:28px;border-radius:50%;background:#2563eb;color:white;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;">2</div>
+              <div style="flex:1;height:2px;background:#e5e7eb;"></div>
+              <div style="width:28px;height:28px;border-radius:50%;background:#e5e7eb;color:#9ca3af;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;">3</div>
+            </div>
+            <div style="display:flex;justify-content:space-between;font-size:9px;color:#6b7280;margin-bottom:16px;padding:0 4px;">
+              <span style="color:#16a34a;font-weight:700;">OCR Done</span>
+              <span style="color:#2563eb;font-weight:700;">AI Analysis</span>
+              <span>Review</span>
+            </div>
+
+            <!-- Loading banner -->
+            <div class="loading-banner">
+              <div class="spinner"></div>
+              <div>
+                <div style="font-size:12px;font-weight:700;color:#1d4ed8;">AI is analyzing screenshot 2/3…</div>
+                <div style="font-size:10px;color:#3b82f6;margin-top:2px;">Checking Nielsen Heuristics H1–H10</div>
+              </div>
+            </div>
+
+            <!-- Progress -->
+            <div class="card">
+              <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+                <span style="font-size:12px;font-weight:600;">Overall Progress</span>
+                <span style="font-size:12px;color:#2563eb;font-weight:700;">60%</span>
+              </div>
+              <div class="progress-bar"><div class="progress-fill" style="width:60%;"></div></div>
+              <div style="font-size:10px;color:#6b7280;margin-top:6px;">Step 2 of 3 · Estimated ~15 seconds remaining</div>
+            </div>
+
+            <!-- OCR summary (human readable) -->
+            <div class="card">
+              <div style="font-size:12px;font-weight:700;margin-bottom:8px;">✅ OCR Completed</div>
+              <div class="list-item" style="padding:6px 0;">
+                <div class="li-icon">📝</div>
+                <div><div class="li-title">24 text blocks detected</div><div class="li-sub">Including labels, buttons, headings</div></div>
+              </div>
+            </div>
+
+            <!-- Cancel button -->
+            <div class="btn btn-outline btn-block" style="margin-top:8px;">Cancel Analysis</div>
+          </div>
+        </div>
+      </div>
+      <div class="annotation-box">
+        <div class="ann-row">
+          <div class="ann-num good">H1</div>
+          <div class="ann-text"><b>Clear status:</b> Step indicator + progress bar + estimasi waktu tersisa</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num good">H2</div>
+          <div class="ann-text"><b>Human summary:</b> "24 text blocks detected" bukan raw OCR object</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num good">H3</div>
+          <div class="ann-text"><b>Cancel available:</b> User bisa keluar dari proses kapan saja</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       SCREEN 4 — FINDING REVIEW
+  ═══════════════════════════════════════════════════════ -->
+  <div class="section-title">📱 Screen 4 — Finding Review</div>
+  <div class="compare-wrap">
+
+    <!-- BAD -->
+    <div>
+      <div class="compare-header bad">❌ Before (Problems Found)</div>
+      <div class="phone">
+        <div class="phone-screen" style="min-height:560px; position:relative;">
+          <div class="app-bar" style="background:#374151;">
+            <h2 style="font-size:13px;">Findings [3]</h2>
+          </div>
+          <div style="padding:12px;">
+            <div class="card bad" style="margin-bottom:8px;">
+              <div style="font-size:10px;color:#9ca3af;">finding_id: f1a2b3 | heuristic: H1 | severity: 3 | confidence: 0.87 | status: PENDING_REVIEW</div>
+              <div style="font-size:12px;font-weight:700;margin:6px 0;">No loading indicator on submit</div>
+              <div style="font-size:11px;color:#374151;line-height:1.5;">The form submit button does not display any loading state after user clicks it. This violates H1 Visibility of System Status as defined by Nielsen (1994).</div>
+              <div style="margin-top:10px; display:flex; gap:4px;">
+                <div class="btn" style="background:#16a34a;color:white;font-size:10px;padding:6px 10px;border-radius:4px;">ACCEPT</div>
+                <div class="btn" style="background:#dc2626;color:white;font-size:10px;padding:6px 10px;border-radius:4px;">REJECT</div>
+                <div class="btn" style="background:#d97706;color:white;font-size:10px;padding:6px 10px;border-radius:4px;">EDIT</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="annotation-box">
+        <div class="ann-row">
+          <div class="ann-num bad">H8</div>
+          <div class="ann-text"><b>Cluttered card:</b> finding_id, raw status teknis, dan confidence number tidak perlu ditampilkan</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num bad">H4</div>
+          <div class="ann-text"><b>Inconsistent buttons:</b> Tiga tombol berderet dengan warna berbeda tanpa hierarki jelas</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num bad">H6</div>
+          <div class="ann-text"><b>Recall required:</b> User harus mengingat arti "confidence: 0.87" dan kode "H1"</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GOOD -->
+    <div>
+      <div class="compare-header good">✅ After (Redesign)</div>
+      <div class="phone">
+        <div class="phone-screen" style="min-height:560px; position:relative; background:#f8f9ff;">
+          <div class="app-bar">
+            <span>‹</span>
+            <h2>Review Findings</h2>
+            <span style="font-size:12px;background:rgba(255,255,255,0.2);padding:3px 10px;border-radius:12px;">3 pending</span>
+          </div>
+          <div style="padding:14px; padding-bottom:80px;">
+            <!-- Finding card collapsible -->
+            <div class="card" style="margin-bottom:10px;">
+              <!-- Header always visible -->
+              <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+                <div style="width:36px;height:36px;border-radius:10px;background:#fee2e2;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#dc2626;flex-shrink:0;">H1</div>
+                <div style="flex:1;">
+                  <div style="font-size:13px;font-weight:700;">No loading indicator on submit</div>
+                  <div style="display:flex;gap:6px;align-items:center;margin-top:3px;">
+                    <span class="badge badge-red">Severity 3</span>
+                    <span style="font-size:10px;color:#6b7280;">System Status</span>
+                  </div>
+                </div>
+                <span style="color:#d1d5db;">▾</span>
+              </div>
+              <!-- Expanded content -->
+              <div style="font-size:12px;color:#374151;line-height:1.5;margin-bottom:10px;padding:10px;background:#f9fafb;border-radius:8px;">
+                Tombol submit tidak menampilkan loading state. Pengguna tidak tahu apakah aksi mereka diterima oleh sistem.
+              </div>
+              <div style="font-size:12px;color:#1d4ed8;background:#eff6ff;padding:8px 10px;border-radius:8px;margin-bottom:12px;">
+                💡 <b>Rekomendasi:</b> Tambahkan spinner dan ubah label tombol menjadi "Submitting…" saat proses berlangsung.
+              </div>
+              <!-- Actions -->
+              <div style="display:flex;gap:8px;">
+                <div class="btn btn-primary" style="flex:1;font-size:12px;padding:9px;">✓ Accept</div>
+                <div class="btn btn-outline" style="flex:1;font-size:12px;padding:9px;">✏️ Edit</div>
+                <div class="btn" style="flex:1;font-size:12px;padding:9px;background:#f3f4f6;color:#374151;">✕ Reject</div>
+              </div>
+            </div>
+
+            <!-- Second finding collapsed -->
+            <div class="card" style="margin-bottom:10px;">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <div style="width:36px;height:36px;border-radius:10px;background:#fef3c7;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;color:#d97706;flex-shrink:0;">H8</div>
+                <div style="flex:1;">
+                  <div style="font-size:13px;font-weight:700;">Too much metadata visible</div>
+                  <div style="display:flex;gap:6px;align-items:center;margin-top:3px;">
+                    <span class="badge badge-yellow">Severity 2</span>
+                    <span style="font-size:10px;color:#6b7280;">Minimalist Design</span>
+                  </div>
+                </div>
+                <span style="color:#d1d5db;">›</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom action bar -->
+          <div style="position:absolute;bottom:0;left:0;right:0;background:white;border-top:1px solid #f0f0f0;padding:12px 16px;display:flex;gap:8px;">
+            <div class="btn btn-primary" style="flex:1;font-size:13px;">Analyze →</div>
+            <div class="btn btn-outline" style="font-size:13px;padding:10px 14px;">Compare</div>
+          </div>
+        </div>
+      </div>
+      <div class="annotation-box">
+        <div class="ann-row">
+          <div class="ann-num good">H8</div>
+          <div class="ann-text"><b>Clean card:</b> Heuristic badge, severity, judul, deskripsi singkat — no raw metadata</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num good">H4</div>
+          <div class="ann-text"><b>Consistent hierarchy:</b> Accept (primary), Edit (outline), Reject (gray) — urutan dan warna konsisten</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num good">H9</div>
+          <div class="ann-text"><b>Actionable rec:</b> Setiap finding dilengkapi rekomendasi konkret dengan ikon 💡</div>
+        </div>
+        <div class="ann-row">
+          <div class="ann-num good">H7</div>
+          <div class="ann-text"><b>Collapsible cards:</b> User bisa expand/collapse — efisien untuk review banyak findings</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════════════
+       SUMMARY TABLE
+  ═══════════════════════════════════════════════════════ -->
+  <div class="section-title">📊 Evaluation Summary</div>
+  <div style="background:white; border-radius:16px; padding:20px; box-shadow:0 2px 8px rgba(0,0,0,0.07); overflow-x:auto;">
+    <table class="summary-table">
+      <tr>
+        <th>Screen</th>
+        <th>Heuristic Violated</th>
+        <th>Issue (Before)</th>
+        <th>Fix (After)</th>
+        <th>Severity</th>
+      </tr>
+      <tr>
+        <td>Login</td>
+        <td><span class="badge badge-blue">H2</span></td>
+        <td>Label "SUBMIT_FORM" — jargon teknis</td>
+        <td>Diganti "Sign In" — bahasa pengguna</td>
+        <td><span class="badge badge-yellow">2</span></td>
+      </tr>
+      <tr>
+        <td>Login</td>
+        <td><span class="badge badge-red">H5</span></td>
+        <td>Email salah format tidak ada peringatan</td>
+        <td>Validasi inline real-time dengan pesan jelas</td>
+        <td><span class="badge badge-red">3</span></td>
+      </tr>
+      <tr>
+        <td>Home</td>
+        <td><span class="badge badge-red">H8</span></td>
+        <td>UserID, session ID teknis, timestamp raw</td>
+        <td>Hanya nama, tanggal, jumlah findings</td>
+        <td><span class="badge badge-yellow">2</span></td>
+      </tr>
+      <tr>
+        <td>Home</td>
+        <td><span class="badge badge-blue">H7</span></td>
+        <td>5 langkah untuk buat session baru</td>
+        <td>FAB button — 1 tap langsung mulai</td>
+        <td><span class="badge badge-green">1</span></td>
+      </tr>
+      <tr>
+        <td>Analysis</td>
+        <td><span class="badge badge-red">H1</span></td>
+        <td>"Please wait..." tanpa progress</td>
+        <td>Step indicator + progress bar + estimasi waktu</td>
+        <td><span class="badge badge-red">3</span></td>
+      </tr>
+      <tr>
+        <td>Analysis</td>
+        <td><span class="badge badge-blue">H3</span></td>
+        <td>Tidak ada tombol Cancel saat proses berjalan</td>
+        <td>Tombol "Cancel Analysis" selalu terlihat</td>
+        <td><span class="badge badge-red">3</span></td>
+      </tr>
+      <tr>
+        <td>Finding Review</td>
+        <td><span class="badge badge-yellow">H4</span></td>
+        <td>Accept/Reject/Edit — warna tidak konsisten</td>
+        <td>Primary/Outline/Gray — hierarki jelas</td>
+        <td><span class="badge badge-yellow">2</span></td>
+      </tr>
+      <tr>
+        <td>Finding Review</td>
+        <td><span class="badge badge-red">H9</span></td>
+        <td>Findings tanpa rekomendasi solusi</td>
+        <td>Setiap finding punya rekomendasi konkret</td>
+        <td><span class="badge badge-yellow">2</span></td>
+      </tr>
+    </table>
+  </div>
+
+</div>
+
+<div style="background:#1e3a8a; color:white; text-align:center; padding:24px; margin-top:40px;">
+  <div style="font-size:14px; font-weight:700; margin-bottom:4px;">InterfaceScan — UI/UX Design Evaluation</div>
+  <div style="font-size:12px; opacity:0.75;">Yanuar Rizki Aminudin · Multimedia Design · National Formosa University · Nielsen's 10 Usability Heuristics</div>
+</div>
+
+</body>
+</html>

@@ -1,18 +1,27 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 
 import '../models/ocr_result.dart';
 
 /// Thin wrapper around Google ML Kit Text Recognition v2.
+/// On web, returns empty result (ML Kit is Android/iOS only).
 class OcrService {
-  final TextRecognizer _recognizer = TextRecognizer(
-    script: TextRecognitionScript.latin,
-  );
+  TextRecognizer? _recognizer;
 
-  /// Run OCR on the image file at [imagePath].
-  /// Returns an [OcrResult] with all detected text blocks and bounding boxes.
+  OcrService() {
+    if (!kIsWeb) {
+      _recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    }
+  }
+
   Future<OcrResult> recognize(String imagePath) async {
+    // ML Kit not supported on web — return empty result
+    if (kIsWeb || _recognizer == null) {
+      return OcrResult(fullText: '', blocks: [], blockCount: 0);
+    }
+
     final inputImage = InputImage.fromFilePath(imagePath);
-    final recognized = await _recognizer.processImage(inputImage);
+    final recognized = await _recognizer!.processImage(inputImage);
 
     final blocks = <OcrTextBlock>[];
     final fullTextBuffer = StringBuffer();
@@ -39,8 +48,7 @@ class OcrService {
     );
   }
 
-  /// Release the underlying ML Kit resource.
   Future<void> close() async {
-    await _recognizer.close();
+    await _recognizer?.close();
   }
 }
