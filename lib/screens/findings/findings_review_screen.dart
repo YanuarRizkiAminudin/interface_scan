@@ -38,8 +38,18 @@ class _FindingsReviewScreenState extends State<FindingsReviewScreen> {
 
   // ── Actions ───────────────────────────────────────────────────────────────
 
-  void _accept(int index) {
-    setState(() => _findings[index].status = FindingStatus.accepted);
+  Future<void> _accept(int index) async {
+    final finding = _findings[index];
+    final reviewed = finding.severityConfirmed
+        ? finding
+        : await showDialog<Finding>(
+            context: context,
+            builder: (_) => _EditFindingDialog(finding: finding),
+          );
+    if (!mounted || reviewed == null) return;
+    setState(() {
+      _findings[index] = reviewed.copyWith(status: FindingStatus.accepted);
+    });
     _autosave();
   }
 
@@ -53,7 +63,7 @@ class _FindingsReviewScreenState extends State<FindingsReviewScreen> {
       context: context,
       builder: (_) => _EditFindingDialog(finding: _findings[index]),
     ).then((updated) {
-      if (updated is Finding) {
+      if (mounted && updated is Finding) {
         setState(() {
           _findings[index] = updated;
         });
@@ -93,7 +103,7 @@ class _FindingsReviewScreenState extends State<FindingsReviewScreen> {
         builder: (_) => AddFindingScreen(session: widget.session),
       ),
     );
-    if (result != null) {
+    if (mounted && result != null) {
       setState(() => _findings.add(result));
     }
   }
@@ -227,6 +237,11 @@ class _FindingsReviewScreenState extends State<FindingsReviewScreen> {
                       final item = filtered[i];
                       return FindingCard(
                         finding: item.finding,
+                        archived: widget.session.isFindingArchived(item.finding),
+                        onRestore: () {
+                          setState(() => item.finding.status = FindingStatus.pending);
+                          _autosave();
+                        },
                         onAccept: () => _accept(item.originalIndex),
                         onEdit: () => _edit(item.originalIndex),
                         onReject: () => _reject(item.originalIndex),
@@ -454,6 +469,7 @@ class _EditFindingDialogState extends State<_EditFindingDialog> {
         reason: _reasonCtrl.text.trim(),
         recommendation: _recCtrl.text.trim(),
         severity: _severity,
+        severityConfirmed: true,
         // Preserve existing status — do not force-accept on edit.
         // If finding was pending, editing keeps it pending.
         // If it was rejected and user edits via "Revise", keep rejected

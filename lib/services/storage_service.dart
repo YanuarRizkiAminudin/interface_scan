@@ -5,12 +5,24 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/evaluation_session.dart';
-import 'firebase_service.dart';
-import 'storage_service_io.dart' if (dart.library.html) 'storage_service_web.dart' as platform;
+import 'storage_service_io.dart'
+    if (dart.library.html) 'storage_service_web.dart'
+    as platform;
 
-/// Offline-first storage with cloud sync.
+/// Local evaluation storage.
 /// On web: uses SharedPreferences only (no dart:io, no secure storage).
 class StorageService {
+  static Future<void> _pendingWrite = Future.value();
+
+  Future<void> _queueWrite(Future<void> Function() operation) {
+    final result = _pendingWrite.then((_) => operation());
+    _pendingWrite = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace trace) {},
+    );
+    return result;
+  }
+
   static const String _indexKey = 'session_index';
   static const String _apiKeySecureKey = 'gemini_api_key';
   static const String _apiKeyPrefKey = 'gemini_api_key_web';
@@ -55,8 +67,16 @@ class StorageService {
 
   // ── Session storage ───────────────────────────────────────────────────────
 
-  Future<void> saveSession(EvaluationSession session) async {
+  Future<String> manageScreenshot(String path) =>
+      platform.manageScreenshot(path);
+
+  Future<void> saveSession(EvaluationSession session) {
     session.updatedAt = DateTime.now();
+    final snapshot = EvaluationSession.fromJsonString(session.toJsonString());
+    return _queueWrite(() => _saveSession(snapshot));
+  }
+
+  Future<void> _saveSession(EvaluationSession session) async {
     if (kIsWeb) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('session_${session.id}', session.toJsonString());
@@ -65,7 +85,6 @@ class StorageService {
     }
     await platform.saveSessionFile(session);
     await _addToIndex(session.id);
-    await FirebaseService.saveSession(session);
   }
 
   Future<EvaluationSession?> loadSession(String id) async {
@@ -78,7 +97,7 @@ class StorageService {
       }
       final raw = await platform.loadSessionFile(id);
       if (raw != null) return EvaluationSession.fromJsonString(raw);
-      return await FirebaseService.loadSession(id);
+      return null;
     } catch (_) {
       return null;
     }
@@ -91,22 +110,14 @@ class StorageService {
       final s = await loadSession(id);
       if (s != null) local.add(s);
     }
-    if (!kIsWeb) {
-      final cloud = await FirebaseService.loadAllSessions();
-      final localIds = local.map((s) => s.id).toSet();
-      for (final cs in cloud) {
-        if (!localIds.contains(cs.id)) {
-          await platform.saveSessionFile(cs);
-          await _addToIndex(cs.id);
-          local.add(cs);
-        }
-      }
-    }
     local.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     return local;
   }
 
-  Future<void> deleteSession(String id) async {
+  Future<void> deleteSession(String id) =>
+      _queueWrite(() => _deleteSession(id));
+
+  Future<void> _deleteSession(String id) async {
     await _removeFromIndex(id);
     if (kIsWeb) {
       final prefs = await SharedPreferences.getInstance();
@@ -114,7 +125,6 @@ class StorageService {
       return;
     }
     await platform.deleteSessionFile(id);
-    await FirebaseService.deleteSession(id);
   }
 
   // ── Index ─────────────────────────────────────────────────────────────────

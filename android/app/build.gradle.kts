@@ -46,3 +46,7 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    implementation("org.opencv:opencv:4.12.0")
+}

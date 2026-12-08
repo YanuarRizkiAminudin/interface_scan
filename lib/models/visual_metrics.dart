@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-/// Results from the OpenCV-equivalent image processing analysis.
+/// Results from screenshot image processing.
 class VisualMetrics {
   /// Ratio of detected edge pixels to total pixels (0.0 – 1.0).
   final double edgeDensity;
@@ -23,7 +23,14 @@ class VisualMetrics {
   /// Image height in pixels.
   final int imageHeight;
 
+  final String? engine;
+  final int? analyzedWidth;
+  final int? analyzedHeight;
+
   const VisualMetrics({
+    this.engine,
+    this.analyzedWidth,
+    this.analyzedHeight,
     required this.edgeDensity,
     required this.lowDetailAreaRatio,
     required this.contrastScore,
@@ -34,45 +41,50 @@ class VisualMetrics {
   });
 
   /// A human-readable interpretation of the contrast score.
-  String get contrastInterpretation {
-    if (contrastScore >= 0.7) return 'High contrast';
-    if (contrastScore >= 0.4) return 'Medium contrast';
-    return 'Low contrast – may fail WCAG G18';
-  }
+  String get contrastInterpretation => 'Global Michelson contrast';
 
   /// A human-readable interpretation of the edge density.
-  String get edgeDensityInterpretation {
-    if (edgeDensity >= 0.15) return 'High visual complexity';
-    if (edgeDensity >= 0.06) return 'Moderate visual complexity';
-    return 'Low visual complexity';
-  }
+  String get edgeDensityInterpretation => 'Detected edge pixels per pixel';
 
   /// A human-readable interpretation of the low-detail area ratio.
-  String get lowDetailInterpretation {
-    if (lowDetailAreaRatio >= 0.5) return 'Large empty/padding areas';
-    if (lowDetailAreaRatio >= 0.25) return 'Some empty areas';
-    return 'Dense content layout';
-  }
+  String get lowDetailInterpretation => 'Tiles below the variance threshold';
+
+  Map<String, double> get measurements => {
+    'Edge pixels (%)': edgeDensity * 100,
+    'Low-detail tiles (%)': lowDetailAreaRatio * 100,
+    'Global Michelson contrast': contrastScore,
+    'Edge regions per 10,000 px': contourDensity,
+    'Mean grayscale (0–255)': meanLuminance,
+  };
+
+  bool isComparableWith(VisualMetrics other) =>
+      engine != null && engine == other.engine;
 
   Map<String, dynamic> toJson() => {
-        'edgeDensity': edgeDensity,
-        'lowDetailAreaRatio': lowDetailAreaRatio,
-        'contrastScore': contrastScore,
-        'contourDensity': contourDensity,
-        'meanLuminance': meanLuminance,
-        'imageWidth': imageWidth,
-        'imageHeight': imageHeight,
-      };
+    if (engine != null) 'engine': engine,
+    if (analyzedWidth != null) 'analyzedWidth': analyzedWidth,
+    if (analyzedHeight != null) 'analyzedHeight': analyzedHeight,
+    'edgeDensity': edgeDensity,
+    'lowDetailAreaRatio': lowDetailAreaRatio,
+    'contrastScore': contrastScore,
+    'contourDensity': contourDensity,
+    'meanLuminance': meanLuminance,
+    'imageWidth': imageWidth,
+    'imageHeight': imageHeight,
+  };
 
   factory VisualMetrics.fromJson(Map<String, dynamic> json) => VisualMetrics(
-        edgeDensity: (json['edgeDensity'] as num).toDouble(),
-        lowDetailAreaRatio: (json['lowDetailAreaRatio'] as num).toDouble(),
-        contrastScore: (json['contrastScore'] as num).toDouble(),
-        contourDensity: (json['contourDensity'] as num).toDouble(),
-        meanLuminance: (json['meanLuminance'] as num).toDouble(),
-        imageWidth: json['imageWidth'] as int,
-        imageHeight: json['imageHeight'] as int,
-      );
+    engine: json['engine'] as String?,
+    analyzedWidth: json['analyzedWidth'] as int?,
+    analyzedHeight: json['analyzedHeight'] as int?,
+    edgeDensity: (json['edgeDensity'] as num).toDouble(),
+    lowDetailAreaRatio: (json['lowDetailAreaRatio'] as num).toDouble(),
+    contrastScore: (json['contrastScore'] as num).toDouble(),
+    contourDensity: (json['contourDensity'] as num).toDouble(),
+    meanLuminance: (json['meanLuminance'] as num).toDouble(),
+    imageWidth: json['imageWidth'] as int,
+    imageHeight: json['imageHeight'] as int,
+  );
 
   String toJsonString() => jsonEncode(toJson());
   factory VisualMetrics.fromJsonString(String s) =>

@@ -13,6 +13,8 @@ class FindingCard extends StatefulWidget {
   final VoidCallback onAccept;
   final VoidCallback onEdit;
   final VoidCallback onReject;
+  final VoidCallback? onRestore;
+  final bool archived;
   final VoidCallback? onHeuristicTap;
 
   const FindingCard({
@@ -21,6 +23,8 @@ class FindingCard extends StatefulWidget {
     required this.onAccept,
     required this.onEdit,
     required this.onReject,
+    this.onRestore,
+    this.archived = false,
     this.onHeuristicTap,
   });
 
@@ -101,7 +105,12 @@ class _FindingCardState extends State<FindingCard> {
                   ),
                   const SizedBox(width: 6),
                   // Severity badge compact
-                  SeverityBadge(severity: f.severity, small: true),
+                  if (f.severityConfirmed)
+                    SeverityBadge(severity: f.severity, small: true)
+                  else
+                    Text(f.suggestedSeverity == null
+                        ? 'Reassess severity'
+                        : 'Suggested '),
                   const SizedBox(width: 6),
                   // Status icon
                   _StatusIcon(status: f.status),
@@ -130,7 +139,7 @@ class _FindingCardState extends State<FindingCard> {
                     if (f.screenshotIndex != null)
                       _MetaRow(
                         icon: Icons.photo_outlined,
-                        text: 'Screen ${f.screenshotIndex}',
+                        text: widget.archived ? 'Removed screenshot' : 'Screen ${f.screenshotIndex}',
                       ),
                     if (f.affectedElement.isNotEmpty || f.screenshotIndex != null)
                       const SizedBox(height: 8),
@@ -140,6 +149,19 @@ class _FindingCardState extends State<FindingCard> {
                       _DetailSection(label: AppStrings.reason, text: f.reason),
                       const SizedBox(height: 8),
                     ],
+
+                    for (final evidence in f.evidence)
+                      _DetailSection(
+                        label: 'Evidence · ${evidence['type']}',
+                        text: evidence['description'].toString(),
+                      ),
+                    if (f.possibleImpact != null)
+                      _DetailSection(label: 'Possible impact', text: f.possibleImpact!),
+                    if (f.requiresInteractionTesting)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 8),
+                        child: Text('Requires interaction testing'),
+                      ),
 
                     // Recommendation
                     if (f.recommendation.isNotEmpty) ...[
@@ -182,6 +204,11 @@ class _FindingCardState extends State<FindingCard> {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
+                      if (widget.onRestore != null)
+                        TextButton(
+                          onPressed: widget.onRestore,
+                          child: const Text('Restore to pending'),
+                        ),
                       TextButton.icon(
                         onPressed: widget.onEdit,
                         icon: const Icon(Icons.edit_outlined, size: 14),
