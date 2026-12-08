@@ -98,7 +98,7 @@ class AppStrings {
   static const String evaluationSaved = 'Evaluation saved.';
   static const String editFinding = 'Edit Finding';
   static const String acceptAndSave = 'Accept & Save';
-  static const String cosmeticToCatastrophic = 'Cosmetic → Catastrophic';
+  static const String cosmeticToCatastrophic = 'No problem → Catastrophe';
   static const String finding = 'finding';
   static const String findings = 'findings';
 
